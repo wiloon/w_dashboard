@@ -128,10 +128,13 @@ enabled = true
 focus_minutes = 25
 # 休息时长（分钟）
 break_minutes = 5
-# 时段结束时发一条系统通知
+# 时段结束时发一条系统通知（每轮再提醒也发，见 remind_every_minutes）
 notify = true
-# 时段结束时播放一次提示音
+# 时段结束（专注或休息）时播放提示音，每轮再提醒也响；false = 一律不响
 sound = true
+# 再提醒：*Ended 等待确认期间，每超时满 N 分钟再提醒一轮（通知 + 提示音 + macOS Dock 跳动）；
+# 0 = 不再提醒（图标照常一直闪）
+remind_every_minutes = 5
 # 空闲提醒：只要停在 Idle（没有在专注 / 休息计时），就一直闪托盘/菜单栏图标（琥珀色），
 # 提醒开下一个番茄钟。false = Idle 时图标保持静默。
 idle_nudge = true
@@ -184,8 +187,8 @@ port = 443
 ```
 
 配置加载规则（各端按同一规格实现）：
-- 文件不存在时返回内置默认配置（空 repos、默认时钟北京/纽约、weather 未配置则天气面板显示"未配置"、pomodoro `enabled=true` 且 25/5/true/true）。
-- 字段缺失走默认值；非法值（如非法 tz id、缺少 location 与经纬度、`focus_minutes`/`break_minutes <= 0`、`[network]` / `[[network_targets]]` 越界或缺字段，见 §12.2）返回带字段定位的明确错误，UI 展示为可读提示。
+- 文件不存在时返回内置默认配置（空 repos、默认时钟北京/纽约、weather 未配置则天气面板显示"未配置"、pomodoro `enabled=true`、25/5、`notify`/`sound`/`idle_nudge` 均 `true`、`remind_every_minutes = 5`）。
+- 字段缺失走默认值；非法值（如非法 tz id、缺少 location 与经纬度、`focus_minutes`/`break_minutes <= 0`、`remind_every_minutes < 0`、`[network]` / `[[network_targets]]` 越界或缺字段，见 §12.2）返回带字段定位的明确错误，UI 展示为可读提示。
 - `~` 与环境变量需统一展开。`~` = 当前用户 home（Windows 为 `%USERPROFILE%`）；环境变量支持 `$VAR` / `${VAR}`，Windows 另支持 `%VAR%`。
 - 配置文件按 UTF-8 读取，兼容 LF 与 CRLF 换行、兼容带 BOM 的文件。
 - **仓库路径的比较**（去重、§4.1 按路径定位、§8.1 种子行按 `path` 匹配）：先展开 `~` / 环境变量再比较字符串。Linux / macOS 按展开后的字符串精确比较；Windows 额外规范化（`/` 统一为 `\`、去掉尾部分隔符）并**不区分大小写**（NTFS 路径默认不区分大小写）。
@@ -648,7 +651,7 @@ porcelain v2 计数规则（精确）：
 
 | 端 | 北京时间展示 | 番茄钟状态文字 |
 |----|--------------|----------------|
-| macOS | 菜单栏项直接画「图标 + `HH:mm`」一张图（`*Ended` / 空闲提醒时整张图一起着色闪烁） | 无（看图标颜色） |
+| macOS | 菜单栏项直接画「图标 + `HH:mm`」一张图（`*Ended` 时变成红 / 橙实心胶囊闪烁，空闲提醒时整张图琥珀色闪烁，见 §11.4 步骤 3） | 无（看图标颜色；`*Ended` 另有 Dock 角标显示超时分钟） |
 | Windows | 托盘图标只有 16×16，放不下文字，**只显示图标**；北京时间放 tooltip 第一行 | tooltip 第二行 |
 | Linux | StatusNotifierItem 不显示时间（北京时间由 KDE plasmoid 面板小组件显示） | SNI title / tooltip |
 
@@ -752,7 +755,7 @@ porcelain v2 计数规则（精确）：
 | 层 | 内容 | 性质 | 测试 |
 |----|------|------|------|
 | 纯逻辑 | `pomodoro_view`（状态 → 展示数据）、`pomodoro_reduce`（状态迁移） | 确定性纯函数 | **测试向量**（§10.2 的 `pomodoro/` 与 `pomodoro-transition/`）+ 各端单测 |
-| UI 层 | 1 秒 tick 定时器、面板渲染、托盘图标状态机、系统通知、提示音、空闲提醒（§11.4 第 8 项） | 有副作用、各端机制不同 | 无向量；各端对照本节可观察行为走查 |
+| UI 层 | 1 秒 tick 定时器、面板渲染、托盘图标状态机、系统通知、提示音、空闲提醒（§11.4 第 8 项）、再提醒（§11.4 第 9 项） | 有副作用、各端机制不同 | 无向量；各端对照本节可观察行为走查 |
 
 数据模型见 §5.6。番茄钟状态是**内存中唯一的一份 `PomodoroState`**，不写盘，应用重启后回到 `Idle`（ADR-012：符合 ADR-001「无数据库」）。
 
@@ -807,19 +810,26 @@ porcelain v2 计数规则（精确）：
    `Idle` 且空闲提醒生效时（见下方第 8 项，缺省即生效）图标改为**琥珀色闪烁**；其余四个 phase 的图标不受空闲提醒影响。
 
    - Linux：StatusNotifierItem，`ksni` crate（独立 D-Bus 线程），提供右键菜单项（开始专注 / 开始休息 / 停止）触发对应事件。图标为代码生成的 ARGB32 色块（v1；后续可换成 ADR-012 的番茄剪影 PNG）。
-   - macOS：切换 `NSStatusItem.button.image`（`timer` SF Symbol，`*Ended` 用 `paletteColors` 上红/橙非模板色）；进入 `*Ended` 叠加 `NSApp.requestUserAttention(.criticalRequest)` 让 Dock 图标跳动，确认时 `cancelUserAttentionRequest`。
+   - macOS：切换 `NSStatusItem.button.image`。`Focus` / `Break` 用 `timer` SF Symbol + 北京时间的 template 图。`*Ended` 用**实心胶囊**（2026-11-30 修订，见 ADR-012）：
+     - **亮帧**：圆角胶囊（圆角 = 高度 / 2）填红（`FocusEnded`，`systemRed`）/ 橙（`BreakEnded`，`systemOrange`），里面是**白色、半粗体**的 `bell.fill` SF Symbol + 北京时间 `HH:mm`。
+     - **暗帧**：同一 `bell.fill` + 时间，template 渲染（跟随菜单栏明暗），**无底色**。
+     - 亮 / 暗两帧**画在同一尺寸里**（暗帧也留出胶囊的内边距），闪烁时菜单栏其他项不左右跳动。
+     - **节奏不对称**：亮 0.9 s、暗 0.4 s——以"亮着"为主，偶尔熄一下。
+     - 系统开启「减弱动态效果」（`NSWorkspace.shared.accessibilityDisplayShouldReduceMotion`）时**不闪**：`*Ended` 常亮胶囊，空闲提醒常亮琥珀。
+     - 空闲提醒（步骤 8）保持原样：`timer` + 时间整张图着琥珀色，亮帧不透明 / 暗帧 25% 不透明度，各 0.65 s，**不画胶囊**——比 `*Ended` 弱一档。
+     - 进入 `*Ended` 叠加 `NSApp.requestUserAttention(.criticalRequest)` 让 Dock 图标跳动（用户激活本应用后系统自动停跳；每轮再提醒重新发起，见步骤 9），并设 **Dock 角标** `NSApp.dockTile.badgeLabel = "+<分钟>"`（分钟 = `overtime_secs / 60` 向下取整，每个 tick 刷新；不会因激活应用而消失）。确认时 `cancelUserAttentionRequest` 并清空角标。
    - Windows：`H.NotifyIcon.WinUI`（`Shell_NotifyIcon`）。图标为预制 `.ico`（含 16 / 20 / 24 / 32 px，适配不同 DPI）：应用图标、计时器图标（深 / 浅两套）、红 / 橙 / 琥珀三色亮帧与对应暗帧；闪烁 = UI 定时器切换图标。进入 `*Ended` 时若主窗口当前有任务栏按钮（可见或最小化），叠加 `FlashWindowEx(FLASHW_ALL | FLASHW_TIMERNOFG)` 让任务栏按钮闪烁（对应 macOS Dock 跳动）；窗口已隐藏到托盘时只闪托盘。确认时 `FlashWindowEx(FLASHW_STOP)`。右键菜单与 tooltip 见 §9.1。
    - 番茄剪影图标资产（未来）：`app-linux/ui/icons/tray/`、`app-macos/Resources/`、`app-windows/src/WDashboard.App/Assets/Tray/`（设计见 ADR-012「图标设计」）。
 4. **进入 `*Ended` 的那一刻（每次只触发一次，用 phase 边沿判断，不在每个 tick 重复）**：
    - `notify == true` → 一条系统通知。macOS `osascript -e 'display notification …'` 子进程（不需打包/授权，也延续 ADR-003 "shell out"）；Linux `notify-send` 子进程；Windows App SDK `AppNotificationManager`（不打包模式，启动时 `Register()` 一次）。标题 `w_dashboard`；正文：专注结束 `Focus session done — time to get up and move.` / 休息结束 `Break's over — ready to focus?`（与 macOS / Linux 现有文案一致）。
-   - `sound == true` **且进入的是 `FocusEnded`** → 播一次提示音。macOS `NSSound(named: "Glass")`；Linux `canberra-gtk-play -i complete` 或 `paplay …/complete.oga` 子进程；Windows `PlaySound` 播系统声音别名 `SystemNotification`（异步）。**`BreakEnded` 不响提示音**——休息结束的提醒比专注结束弱一档（ADR-012 问答确认）：`FocusEnded` = 闪红 + 通知 + 提示音；`BreakEnded` = 闪橙 + 通知，不响。
+   - `sound == true` → 播一次提示音（进入 `FocusEnded` 与 `BreakEnded` 都响；2026-11-30 修订，早先 `BreakEnded` 不响）。macOS `NSSound(named: "Glass")`；Linux `canberra-gtk-play -i complete` 或 `paplay …/complete.oga` 子进程；Windows `PlaySound` 播系统声音别名 `SystemNotification`（异步）。两种结束仍靠颜色区分：`FocusEnded` 红、`BreakEnded` 橙。
    - 子进程 / 通知失败 **静默降级**（延续 SDD §2、AGENTS.md：单项失败不拖垮整体）。
-5. **确认**（用户点任意 `Start …` / `Stop`）：停止图标闪烁定时器、复位图标、取消 `requestUserAttention`（macOS）/ `FlashWindowEx(FLASHW_STOP)`（Windows）。
+5. **确认**（用户点任意 `Start …` / `Stop`）：停止图标闪烁定时器、复位图标、取消 `requestUserAttention` 并清空 Dock 角标（macOS）/ `FlashWindowEx(FLASHW_STOP)`（Windows）、复位再提醒计数（步骤 9）。
 6. **无 SNI host 兜底（Linux）**：启动时检测不到 `org.kde.StatusNotifierWatcher` 时，`*Ended` 态改为——面板内大号高亮横幅 + 窗口标题加前缀 `⏰`；其余行为不变。
 7. **配置加载**：各端目前都**没有配置文件热重载**（`[pomodoro]` 只在启动时读一次；改了番茄钟设置需重启，重启本就回 `Idle`，与"状态不持久化"一致）。**若**将来加了热重载，按下述规则处理，且这几条都属 UI 层、不进向量：
    - `pomodoro.enabled` 由 `true` 变 `false`：立即对 state 施加 `Stop`（回 `Idle`）、隐藏该分区、注销托盘图标状态；由 `false` 变 `true`：显示分区、注册托盘、state 为 `Idle`。
    - `focus_minutes` / `break_minutes` 变化：仅当 `phase == Idle` 时把新值写回 `state.focus_secs` / `state.break_secs`；非 `Idle` 时不动，等回到 `Idle` 再写（配合 §11.3「时长冻结」——`state` 里冻结的那份才是权威）。
-   - `notify` / `sound` 变化：下一次进入 `*Ended` 时按新值执行。
+   - `notify` / `sound` / `remind_every_minutes` 变化：下一次进入 `*Ended` 或下一轮再提醒时按新值执行。
    - `idle_nudge` 变化：下一个 tick 起按新值重算判据（见步骤 8）。
 8. **空闲提醒（idle nudge）**：只要番茄钟没有在计时（`Focus` / `Break`），图标就一直闪，提醒用户保持节奏——`*Ended` 闪红 / 橙（步骤 3），`Idle` 闪琥珀。番茄钟**没有"静默"的状态**（ADR-012 修订 2026-10-13，取代早先"每天早上开第一个专注前才闪"的早晨提醒）。**纯 UI 层**，不进 `PomodoroState`、不进向量。
    - **判据**（每 1 秒 tick 重算一次）：`pomodoro.enabled` 且 `pomodoro.idle_nudge` 且 `phase == Idle`。无时间窗口、不分工作日 / 周末、不看当天是否开过专注。应用启动即 `Idle`，所以启动后立即开始闪。
@@ -827,9 +837,16 @@ porcelain v2 计数规则（精确）：
    - **`*Ended` 优先**：`*Ended` 时不是 `Idle`，判据自然不成立；红/橙闪烁照常。
    - **不影响系统休眠**：闪烁只靠普通 UI 定时器切图标，**不得**持有任何阻止休眠 / 息屏的电源断言（macOS `IOPMAssertion` / `ProcessInfo.beginActivity(.idleSystemSleepDisabled…)`、Windows `SetThreadExecutionState(ES_SYSTEM_REQUIRED|ES_DISPLAY_REQUIRED)`、Linux `org.freedesktop.ScreenSaver.Inhibit` / `systemd-inhibit` 等）。系统照常按自身策略锁屏、休眠；唤醒后下一个 tick 自然恢复（`Focus` / `Break` 期间睡过头则唤醒即进入 `*Ended` 闪烁）。
 
+9. **再提醒（repeat reminder）**（2026-11-30 修订，见 ADR-012）：`*Ended` 等待确认期间，每超时满 `remind_every_minutes` 分钟再提醒一轮，直到用户确认。**纯 UI 层**，不进 `PomodoroState`、不进向量。
+   - **轮次**：`interval = remind_every_minutes * 60`；`round = interval > 0 ? floor(pomodoro_view(state, now).overtime_secs / interval) : 0`。进入 `*Ended` 那一刻（步骤 4）记 `last_round = round`——那一次就算本轮提醒，不重复。之后每个 tick 若 `round > last_round` 则触发**一轮**再提醒并令 `last_round = round`（睡眠唤醒后一次跳过多轮也只提醒一次）。确认（步骤 5）后清零。
+   - **一轮再提醒** = `notify == true` 时一条系统通知 + `sound == true` 时一次提示音（与步骤 4 同机制、同声音）+ macOS 重新 `requestUserAttention(.criticalRequest)`（若上一个请求还在则先取消再发；本应用处于前台时系统不跳，属预期）/ Windows 主窗口有任务栏按钮时再 `FlashWindowEx`。
+   - **通知正文**（`M` = `overtime_secs / 60` 向下取整）：`FocusEnded` → `Focus ended M min ago — time to get up and move.`；`BreakEnded` → `Break ended M min ago — ready to focus?`。标题仍为 `w_dashboard`。
+   - `remind_every_minutes == 0`：不做再提醒；图标闪烁、Dock 角标（macOS）照常。
+   - 与图标闪烁相互独立：闪烁持续不断，再提醒是叠加在上面的间歇性加强。
+
 ### 11.5 番茄钟非目标（v1，见 ADR-012）
 
-长休息（每 N 个专注后）、当日 / 历史统计、跨重启恢复、重复提示音（只响一次）、任务清单、多个并行计时器、番茄钟设置界面（改配置文件即可）。
+长休息（每 N 个专注后）、当日 / 历史统计、跨重启恢复、高频重复提示音（提示音只在进入 `*Ended` 与每轮再提醒时各响一次，不做每 N 秒 ding）、任务清单、多个并行计时器、番茄钟设置界面（改配置文件即可）。
 
 ## 12. 网络健康（Network Health）
 

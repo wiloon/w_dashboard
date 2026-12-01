@@ -63,11 +63,14 @@ public struct PomodoroConfig: Equatable, Sendable {
     /// Keep flashing the menu-bar icon (amber) whenever the timer is `.idle`
     /// (docs/sdd.md §11.4 step 8, ADR-012).
     public var idleNudge: Bool
+    /// Repeat reminder every N minutes of overtime while a session has ended
+    /// and is waiting to be acknowledged; 0 = off (docs/sdd.md §11.4 step 9).
+    public var remindEveryMinutes: Int
 
     public init(
         enabled: Bool = true, focusMinutes: Int = 25, breakMinutes: Int = 5,
         notify: Bool = true, sound: Bool = true,
-        idleNudge: Bool = true
+        idleNudge: Bool = true, remindEveryMinutes: Int = 5
     ) {
         self.enabled = enabled
         self.focusMinutes = focusMinutes
@@ -75,6 +78,7 @@ public struct PomodoroConfig: Equatable, Sendable {
         self.notify = notify
         self.sound = sound
         self.idleNudge = idleNudge
+        self.remindEveryMinutes = remindEveryMinutes
     }
 }
 
@@ -389,13 +393,23 @@ private func parsePomodoro(_ raw: [String: TOMLValue]?) throws -> PomodoroConfig
         return n
     }
 
+    var remindEvery = defaults.remindEveryMinutes
+    if let n = raw["remind_every_minutes"]?.intValue {
+        guard n >= 0 else {
+            throw ConfigError.parse(
+                "pomodoro.remind_every_minutes: must be 0 (off) or a positive number of minutes, got \(n)")
+        }
+        remindEvery = n
+    }
+
     return PomodoroConfig(
         enabled: raw["enabled"]?.boolValue ?? defaults.enabled,
         focusMinutes: try minutes("focus_minutes", defaults.focusMinutes),
         breakMinutes: try minutes("break_minutes", defaults.breakMinutes),
         notify: raw["notify"]?.boolValue ?? defaults.notify,
         sound: raw["sound"]?.boolValue ?? defaults.sound,
-        idleNudge: raw["idle_nudge"]?.boolValue ?? defaults.idleNudge
+        idleNudge: raw["idle_nudge"]?.boolValue ?? defaults.idleNudge,
+        remindEveryMinutes: remindEvery
     )
 }
 

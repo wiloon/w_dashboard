@@ -34,13 +34,14 @@ final class ConfigPomodoroTests: XCTestCase {
         XCTAssertTrue(cfg.pomodoro.notify)
         XCTAssertTrue(cfg.pomodoro.sound)
         XCTAssertTrue(cfg.pomodoro.idleNudge)
+        XCTAssertEqual(cfg.pomodoro.remindEveryMinutes, 5)
     }
 
     func testFullSectionIsParsed() throws {
         let path = tempConfigPath("full")
         try write(
             path,
-            "[pomodoro]\nenabled = false\nfocus_minutes = 50\nbreak_minutes = 10\nnotify = false\nsound = false\nidle_nudge = false\n"
+            "[pomodoro]\nenabled = false\nfocus_minutes = 50\nbreak_minutes = 10\nnotify = false\nsound = false\nidle_nudge = false\nremind_every_minutes = 10\n"
         )
 
         let cfg = try loadConfig(path: path)
@@ -50,6 +51,27 @@ final class ConfigPomodoroTests: XCTestCase {
         XCTAssertFalse(cfg.pomodoro.notify)
         XCTAssertFalse(cfg.pomodoro.sound)
         XCTAssertFalse(cfg.pomodoro.idleNudge)
+        XCTAssertEqual(cfg.pomodoro.remindEveryMinutes, 10)
+    }
+
+    func testZeroRemindEveryMinutesTurnsRemindersOff() throws {
+        let path = tempConfigPath("remind_off")
+        try write(path, "[pomodoro]\nremind_every_minutes = 0\n")
+
+        let cfg = try loadConfig(path: path)
+        XCTAssertEqual(cfg.pomodoro.remindEveryMinutes, 0)
+    }
+
+    func testNegativeRemindEveryMinutesIsAnError() throws {
+        let path = tempConfigPath("remind_neg")
+        try write(path, "[pomodoro]\nremind_every_minutes = -1\n")
+
+        XCTAssertThrowsError(try loadConfig(path: path)) { error in
+            guard case ConfigError.parse(let msg) = error else {
+                return XCTFail("expected ConfigError.parse, got \(error)")
+            }
+            XCTAssertTrue(msg.contains("remind_every_minutes"), "message should name the field: \(msg)")
+        }
     }
 
     func testLegacyMorningNudgeKeysAreIgnored() throws {
