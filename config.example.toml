@@ -53,8 +53,13 @@ focus_minutes = 25
 break_minutes = 5
 # Post one system notification when a session ends.
 notify = true
-# Play a sound once when a session ends.
+# Play a sound when a session ends (focus or break), and with every repeat
+# reminder (see remind_every_minutes). false = never play a sound.
 sound = true
+# While a session has ended and is waiting for you, remind again every N minutes
+# of overtime: a notification (if notify), a sound (if sound) and, on macOS, a
+# Dock bounce. 0 = no repeat reminders (the icon still keeps flashing).
+remind_every_minutes = 5
 # Keep flashing the tray / menu-bar icon (amber) whenever the timer is idle, i.e.
 # not counting a focus or break, as a reminder to start the next session.
 # Never blocks system sleep. false = the icon stays quiet while idle.

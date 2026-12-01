@@ -30,6 +30,13 @@ struct WDashboardApp: App {
                     appState.onPomodoroNudgeChange = { nudging in
                         appDelegate.statusItemController.setPomodoroNudge(nudging)
                     }
+                    // …the repeat reminder's Dock bounce and the overtime badge (§11.4 steps 3, 9).
+                    appState.onPomodoroReminder = {
+                        appDelegate.statusItemController.remindAgain()
+                    }
+                    appState.onPomodoroOvertimeChange = { minutes in
+                        appDelegate.statusItemController.setPomodoroOvertime(minutes: minutes)
+                    }
                 }
         }
     }

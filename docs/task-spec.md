@@ -25,6 +25,7 @@
 | M9 | 顶部「当下（Now）」区：番茄钟 + 时钟合并 / 环形进度（macOS 先落地，Linux 待跟进） | M8 |
 | M10 | 网络健康：延迟 / 丢包 / 抖动 / Captive / Wi-Fi 信息 + 手动测速（macOS 先落地，Linux 待跟进） | M3 |
 | M11 | app-windows（C# + .NET 10 + WinUI）：对齐 macOS 当前功能的完整实现 | M1, M5–M10 的规格 |
+| M12 | 番茄钟提醒加强：再提醒 + 休息结束响铃 + macOS 胶囊式菜单栏提醒 / Dock 角标（macOS 先落地，Linux / Windows 待跟进） | M8 |
 
 > **M2、M3、M11 可并行**（都只依赖 M1 与对应规格）。各端各自独立实现全部逻辑与 UI，互不依赖。
 
@@ -325,6 +326,28 @@
   - 关闭窗口后进程仍在、番茄钟继续计时；托盘 `Exit` 退出；重复启动只激活已有窗口；
   - `Network`页：自动探测、切换 Wi-Fi 后约 3 秒重测、健康等级与 §12.4 一致、Captive 在全局 VPN 下仍能判定（WireGuard 开 kill-switch 时为 `Unknown`，见 SDD §12.5）、手动测速 4 步；未授权定位时 SSID 显示 `(needs Location permission)`；
   - 安装脚本执行后开始菜单可搜到 `WDashboard`，注销重新登录后自动启动；卸载脚本清理干净且保留配置。
+
+---
+
+## M12 — 番茄钟提醒加强：再提醒 + 休息结束响铃 + macOS 胶囊式提醒
+
+> 依据 ADR-012「修订 2026-11-30」与 SDD §11.4 步骤 3 / 4 / 5 / 9。**全部是 UI 层**——
+> `pomodoro_view` / `pomodoro_reduce` 与 `pomodoro/`、`pomodoro-transition/` 向量一律不动。
+
+- **T12.1** 规格先行：ADR-012 修订节；SDD §4 加 `remind_every_minutes`（缺省 5，`< 0` 报错）、§9.1 macOS 行、§11.4 步骤 3（胶囊 / 节奏 / 减弱动态效果 / Dock 角标）、步骤 4（休息结束也响）、步骤 5（清角标、复位轮次）、新增步骤 9（再提醒）、§11.5；`config.example.toml`、`GLOSSARY.md`「再提醒」词条。
+- **T12.2** app-macos（✅ 本次交付）：
+  - `WDashboardCore/Config.swift`：`PomodoroConfig.remindEveryMinutes`（缺省 5，负数报错）+ `ConfigPomodoroTests`。
+  - `AppState.swift`：进入 `*Ended` 时通知 + 提示音（两种结束都响）；按步骤 9 计算轮次，到点再发通知 / 响声，并回调 App 层重新跳 Dock。
+  - `AppDelegate.swift`：`*Ended` 胶囊式亮帧（`bell.fill` + 时间，白字半粗体，红 / 橙底）与同尺寸 template 暗帧；亮 0.9 s / 暗 0.4 s；「减弱动态效果」时常亮；Dock 角标 `+M`，确认清除；再提醒时重新 `requestUserAttention`。
+- **T12.3** app-linux：**待跟进**——`remind_every_minutes` 解析、再提醒（`notify-send` + 提示音）、`BreakEnded` 响铃。
+- **T12.4** app-windows：**待跟进**——同 T12.3，再提醒另加 `FlashWindowEx`。
+- **验收**（macOS）：
+  - 休息结束：菜单栏橙色胶囊闪烁、弹通知、**响提示音**、Dock 跳动并显示 `+0` 角标，随超时递增；
+  - 不确认时每 5 分钟再来一轮：新通知（正文带超时分钟数）+ 提示音 + Dock 重新跳；点开应用后 Dock 停跳但角标和菜单栏胶囊仍在；
+  - 点 `Start focus` / `Stop` 后胶囊、Dock 跳动、角标全部消失；
+  - `remind_every_minutes = 0` 关闭再提醒；`sound = false` 时首次与再提醒都不响；
+  - 闪烁时菜单栏其他项不左右跳动；开「减弱动态效果」后胶囊常亮不闪；
+  - `swift test` 全过，番茄钟向量零改动。
 
 ---
 

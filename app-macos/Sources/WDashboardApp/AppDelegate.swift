@@ -2,10 +2,13 @@
 //
 // The item always shows the current Beijing time as `HH:mm`, preceded by a
 // leading glyph that tracks the pomodoro phase (docs/sdd.md §11.4, ADR-012):
-//   - idle:            the w_dashboard glyph
+//   - idle:            the w_dashboard glyph (amber `timer` while the idle
+//                      nudge flashes)
 //   - focus / break:   a `timer` glyph
-//   - *Ended (alert):   the whole item — glyph and time — *flashes* red (focus)
-//                       or orange (break) until acknowledged.
+//   - *Ended (alert):  a solid red (focus) / orange (break) capsule with a white
+//                      `bell.fill` + time, flashing against a plain template
+//                      frame of the same size, until acknowledged. The Dock icon
+//                      bounces and carries a `+M` overtime badge meanwhile.
 // The clock rolls over each minute via `clockTimer`.
 //
 // Kept separate from WDashboardApp.swift since NSStatusItem setup is AppKit.
@@ -32,6 +35,12 @@ final class StatusItemController: NSObject {
     private var clockTimer: Timer?
     private var clockLabel = ""
 
+    // Flash rhythm (docs/sdd.md §11.4 step 3): the alert stays mostly lit and
+    // blinks off briefly; the gentler idle nudge keeps an even beat.
+    private static let alertOnSecs: TimeInterval = 0.9
+    private static let alertOffSecs: TimeInterval = 0.4
+    private static let nudgeBeatSecs: TimeInterval = 0.65
+
     private static let beijingClockFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -39,6 +48,8 @@ final class StatusItemController: NSObject {
         f.dateFormat = "HH:mm"
         return f
     }()
+
+    private var alerting: Bool { phase == .focusEnded || phase == .breakEnded }
 
     func setup() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -56,6 +67,11 @@ final class StatusItemController: NSObject {
                 self.render()
             }
         }
+
+        // Pick up a "Reduce motion" toggle without waiting for the next phase change.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(accessibilityOptionsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
     /// Called from the UI whenever the pomodoro phase changes (docs/sdd.md §11.4).
@@ -70,23 +86,37 @@ final class StatusItemController: NSObject {
         updateFlashing()
     }
 
+    /// Dock badge with the whole minutes of overtime while `*Ended`; nil clears it
+    /// (docs/sdd.md §11.4 step 3). Unlike the bounce, it survives activating the app.
+    func setPomodoroOvertime(minutes: Int64?) {
+        NSApp.dockTile.badgeLabel = minutes.map { "+\($0)" }
+    }
+
+    /// A repeat reminder fired (docs/sdd.md §11.4 step 9): bounce the Dock again,
+    /// since the previous bounce stops once the app has been activated.
+    func remindAgain() {
+        guard alerting else { return }
+        if let request = attentionRequest {
+            NSApp.cancelUserAttentionRequest(request)
+        }
+        attentionRequest = NSApp.requestUserAttention(.criticalRequest)
+    }
+
+    @objc private func accessibilityOptionsChanged() {
+        updateFlashing()
+    }
+
     /// (Re)start or stop the flash timer and Dock bounce for whichever reason the
     /// item should be drawing attention: the `*Ended` alert, or the idle nudge.
     private func updateFlashing() {
-        let alerting = phase == .focusEnded || phase == .breakEnded
         let shouldFlash = alerting || (nudging && phase == .idle)
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
+        flashTimer?.invalidate()
+        flashTimer = nil
         flashOn = true
-        if shouldFlash {
-            if flashTimer == nil {
-                flashTimer = Timer.scheduledTimer(withTimeInterval: 0.65, repeats: true) { [weak self] _ in
-                    self?.flashOn.toggle()
-                    self?.render()
-                }
-            }
-        } else {
-            flashTimer?.invalidate()
-            flashTimer = nil
+        if shouldFlash && !reduceMotion {
+            scheduleFlash()
         }
 
         // The Dock bounce is reserved for the `*Ended` alert — the idle nudge
@@ -103,6 +133,20 @@ final class StatusItemController: NSObject {
         render()
     }
 
+    /// One flash beat; re-arms itself so the on / off halves can differ in length.
+    private func scheduleFlash() {
+        let duration: TimeInterval =
+            alerting
+            ? (flashOn ? Self.alertOnSecs : Self.alertOffSecs)
+            : Self.nudgeBeatSecs
+        flashTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.flashOn.toggle()
+            self.render()
+            self.scheduleFlash()
+        }
+    }
+
     private func render() {
         guard let button = statusItem?.button else { return }
         clockLabel = Self.beijingClockFormatter.string(from: Date())
@@ -113,32 +157,74 @@ final class StatusItemController: NSObject {
         button.imagePosition = .imageOnly
     }
 
+    // MARK: - Drawing
+
     /// Glyph + time drawn into a *single* image so the menu-bar item reads as one
     /// object. Non-alert phases are a template image (the system tints it to match
-    /// the menu bar and inverts it as a unit when the menu opens). In the `*Ended`
-    /// alert the whole thing — glyph and time together — flashes red (focus) or
-    /// orange (break) until acknowledged.
+    /// the menu bar and inverts it as a unit when the menu opens).
     private static func statusImage(phase: PomodoroPhase, time: String, flashOn: Bool, nudging: Bool)
         -> NSImage
     {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        let alerting = phase == .focusEnded || phase == .breakEnded
-        // The amber idle nudge shows only while idle and not alerting.
-        let nudge = nudging && phase == .idle && !alerting
-        let symbolName = (phase == .idle && !nudge) ? "square.grid.2x2" : "timer"
-        // Everything past `alerting` also covers the nudge: a non-template image
-        // tinted and flashed as one unit.
-        let paintTint = alerting || nudge
-        let tintColor: NSColor =
-            alerting
-            ? (phase == .focusEnded ? .systemRed : .systemOrange)
-            : NSColor(calibratedRed: 0.96, green: 0.65, blue: 0.14, alpha: 1)  // amber
+        switch phase {
+        case .focusEnded:
+            return alertImage(time: time, fill: .systemRed, lit: flashOn)
+        case .breakEnded:
+            return alertImage(time: time, fill: .systemOrange, lit: flashOn)
+        case .idle where nudging:
+            // Amber idle nudge: the whole glyph + time tinted, dimmed on the off beat.
+            let amber = NSColor(calibratedRed: 0.96, green: 0.65, blue: 0.14, alpha: 1)
+            let content = contentImage(symbol: "timer", time: time, weight: .regular)
+            let image = tinted(content, flashOn ? amber : amber.withAlphaComponent(0.25))
+            image.isTemplate = false
+            return image
+        case .idle:
+            let image = contentImage(symbol: "square.grid.2x2", time: time, weight: .regular)
+            image.isTemplate = true
+            return image
+        case .focus, .brk:
+            let image = contentImage(symbol: "timer", time: time, weight: .regular)
+            image.isTemplate = true
+            return image
+        }
+    }
 
-        let glyph = NSImage(systemSymbolName: symbolName, accessibilityDescription: "w_dashboard")!
-            .withSymbolConfiguration(.init(pointSize: font.pointSize, weight: .regular, scale: .small))!
+    /// The `*Ended` alert (docs/sdd.md §11.4 step 3). Lit: a solid capsule in
+    /// `fill` with white semibold `bell.fill` + time. Unlit: the same glyph and
+    /// time as a plain template, drawn at the capsule's size so neighbouring
+    /// menu-bar items don't shift as it flashes.
+    private static func alertImage(time: String, fill: NSColor, lit: Bool) -> NSImage {
+        let content = contentImage(symbol: "bell.fill", time: time, weight: .semibold)
+        let padX: CGFloat = 6
+        let padY: CGFloat = 1.5
+        let size = NSSize(
+            width: ceil(content.size.width + padX * 2),
+            height: ceil(content.size.height + padY * 2))
+        let foreground = lit ? tinted(content, .white) : content
 
-        // Draw everything opaque black; a template image only cares about coverage,
-        // and the alert tint (below) is painted over the whole thing afterwards.
+        let image = NSImage(size: size, flipped: false) { rect in
+            if lit {
+                fill.setFill()
+                NSBezierPath(
+                    roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2
+                ).fill()
+            }
+            foreground.draw(
+                in: NSRect(
+                    x: padX, y: padY,
+                    width: content.size.width, height: content.size.height))
+            return true
+        }
+        image.isTemplate = !lit
+        return image
+    }
+
+    /// Glyph + `HH:mm` in opaque black on transparent; callers tint it or mark it
+    /// as a template.
+    private static func contentImage(symbol: String, time: String, weight: NSFont.Weight) -> NSImage {
+        let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: weight)
+        let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: "w_dashboard")!
+            .withSymbolConfiguration(.init(pointSize: font.pointSize, weight: weight, scale: .small))!
+
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
         let textSize = (time as NSString).size(withAttributes: attrs)
 
@@ -146,7 +232,7 @@ final class StatusItemController: NSObject {
         let width = ceil(glyph.size.width + gap + textSize.width)
         let height = ceil(max(glyph.size.height, textSize.height))
 
-        let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
+        return NSImage(size: NSSize(width: width, height: height), flipped: false) { rect in
             let glyphRect = NSRect(
                 x: 0, y: ((rect.height - glyph.size.height) / 2).rounded(),
                 width: glyph.size.width, height: glyph.size.height)
@@ -154,15 +240,18 @@ final class StatusItemController: NSObject {
             (time as NSString).draw(
                 at: NSPoint(x: glyph.size.width + gap, y: ((rect.height - textSize.height) / 2).rounded()),
                 withAttributes: attrs)
-            if paintTint {
-                // Tint glyph + digits as one; the dim half-beat is the flash.
-                (flashOn ? tintColor : tintColor.withAlphaComponent(0.25)).set()
-                rect.fill(using: .sourceAtop)
-            }
             return true
         }
-        image.isTemplate = !paintTint
-        return image
+    }
+
+    /// `image`'s coverage painted in a single `color`.
+    private static func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {
+        NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
     }
 
     @objc private func handleClick() {

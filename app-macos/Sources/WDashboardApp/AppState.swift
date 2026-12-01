@@ -55,6 +55,11 @@ final class AppState: ObservableObject {
     private var pomodoroTickTask: Task<Void, Never>?
     /// Last idle-nudge value handed to the menu-bar icon; only re-sent on a change.
     private var lastIdleNudge = false
+    /// Repeat-reminder round already delivered for the current `*Ended`
+    /// (docs/sdd.md §11.4 step 9). Reset on entry to `*Ended`.
+    private var reminderRound: Int64 = 0
+    /// Last whole overtime minutes handed to the Dock badge; nil = no badge.
+    private var lastOvertimeMinutes: Int64?
 
     // ---------------- Network health (docs/sdd.md §12, ADR-014) ----------------
     // Latest results only, in memory (never persisted). Scheduling lives in
@@ -134,6 +139,14 @@ final class AppState: ObservableObject {
     /// Set by the App layer; drives the menu-bar icon flash.
     var onPomodoroNudgeChange: ((Bool) -> Void)?
 
+    /// Notified on each repeat reminder (docs/sdd.md §11.4 step 9) so the App
+    /// layer can bounce the Dock icon again.
+    var onPomodoroReminder: (() -> Void)?
+
+    /// Notified when the whole minutes of overtime change while a session has
+    /// ended (nil once acknowledged). Drives the Dock badge (§11.4 step 3).
+    var onPomodoroOvertimeChange: ((Int64?) -> Void)?
+
     /// Apply one pomodoro event (panel button or, later, a menu item): reduce,
     /// recompute the view, and notify the icon.
     func pomodoroEvent(_ event: PomodoroEvent) {
@@ -158,15 +171,33 @@ final class AppState: ObservableObject {
         pomodoro = pomodoroView(pomodoroState, now: now)
 
         let newPhase = pomodoroState.phase
+        let ended = newPhase == .focusEnded || newPhase == .breakEnded
+        let round = reminderRound(overtimeSecs: pomodoro.overtimeSecs)
         if newPhase != previousPhase {
             onPomodoroPhaseChange?(newPhase)
 
-            if newPhase == .focusEnded || newPhase == .breakEnded {
+            if ended {
+                // The entry alert counts as the current round (§11.4 step 9), so
+                // waking from sleep deep into overtime doesn't double up.
+                reminderRound = round
                 Self.fireAlert(
-                    phase: newPhase,
+                    body: Self.entryBody(phase: newPhase),
                     notify: config.pomodoro.notify,
                     sound: config.pomodoro.sound)
             }
+        } else if ended, round > reminderRound {
+            reminderRound = round
+            Self.fireAlert(
+                body: Self.reminderBody(phase: newPhase, overtimeSecs: pomodoro.overtimeSecs),
+                notify: config.pomodoro.notify,
+                sound: config.pomodoro.sound)
+            onPomodoroReminder?()
+        }
+
+        let overtimeMinutes: Int64? = ended ? pomodoro.overtimeSecs / 60 : nil
+        if overtimeMinutes != lastOvertimeMinutes {
+            lastOvertimeMinutes = overtimeMinutes
+            onPomodoroOvertimeChange?(overtimeMinutes)
         }
 
         let nudge = idleNudgeActive(phase: newPhase)
@@ -182,21 +213,38 @@ final class AppState: ObservableObject {
         config.pomodoro.enabled && config.pomodoro.idleNudge && phase == .idle
     }
 
-    /// Phase-edge side effects (docs/sdd.md §11.4 step 4): one notification, plus
-    /// a sound only on `focusEnded`. Best-effort — failures are ignored (SDD §2).
-    private static func fireAlert(phase: PomodoroPhase, notify: Bool, sound: Bool) {
+    /// How many whole repeat-reminder intervals the overtime spans; 0 when
+    /// reminders are off (docs/sdd.md §11.4 step 9).
+    private func reminderRound(overtimeSecs: Int64) -> Int64 {
+        let interval = Int64(config.pomodoro.remindEveryMinutes) * 60
+        return interval > 0 ? overtimeSecs / interval : 0
+    }
+
+    private static func entryBody(phase: PomodoroPhase) -> String {
+        phase == .focusEnded
+            ? "Focus session done — time to get up and move."
+            : "Break's over — ready to focus?"
+    }
+
+    private static func reminderBody(phase: PomodoroPhase, overtimeSecs: Int64) -> String {
+        let minutes = overtimeSecs / 60
+        return phase == .focusEnded
+            ? "Focus ended \(minutes) min ago — time to get up and move."
+            : "Break ended \(minutes) min ago — ready to focus?"
+    }
+
+    /// `*Ended` side effects, on entry (docs/sdd.md §11.4 step 4) and on every
+    /// repeat reminder (step 9): one notification and one sound, for both focus
+    /// and break. Best-effort — failures are ignored (SDD §2).
+    private static func fireAlert(body: String, notify: Bool, sound: Bool) {
         if notify {
-            let body =
-                phase == .focusEnded
-                ? "Focus session done — time to get up and move."
-                : "Break's over — ready to focus?"
             let script = "display notification \"\(body)\" with title \"w_dashboard\""
             let task = Process()
             task.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
             task.arguments = ["-e", script]
             try? task.run()
         }
-        if sound, phase == .focusEnded {
+        if sound {
             NSSound(named: "Glass")?.play()
         }
     }
