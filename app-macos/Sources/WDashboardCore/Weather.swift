@@ -101,6 +101,25 @@ public func windCompass(_ directionDeg: Int) -> String {
     return compassPoints[index]
 }
 
+public enum PrecipKind: String, Sendable {
+    case rain
+    case snow
+}
+
+private let snowCodes: Set<Int> = [71, 73, 75, 77, 85, 86]
+private let rainCodes: Set<Int> = [51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82, 95, 96, 99]
+
+/// Rain drop or snowflake for a precipitation figure (docs/sdd.md §7.4.1):
+/// the WMO code decides when it names the precipitation; otherwise a day
+/// whose high stays at or below freezing counts as snow. Covered by
+/// docs/test-vectors/precip-kind/.
+public func precipKind(weatherCode: Int, tempMax: Double, temperatureUnit: String) -> PrecipKind {
+    if snowCodes.contains(weatherCode) { return .snow }
+    if rainCodes.contains(weatherCode) { return .rain }
+    let freezing = temperatureUnit == "fahrenheit" ? 32.0 : 0.0
+    return tempMax <= freezing ? .snow : .rain
+}
+
 /// Split the daily forecast into today and the days after it (docs/sdd.md
 /// §7.4.1). Covered by the `expected_split` of docs/test-vectors/weather-json/.
 public func splitDays(_ report: WeatherReport) -> (today: WeatherDay?, upcoming: [WeatherDay]) {

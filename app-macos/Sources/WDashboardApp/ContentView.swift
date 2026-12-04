@@ -55,7 +55,7 @@ struct ContentView: View {
             }
         }
         .padding(16)
-        .frame(minWidth: 760, idealWidth: 920, minHeight: 480, idealHeight: 560)
+        .frame(minWidth: 760, idealWidth: 920, minHeight: 480, idealHeight: 600)
         .sheet(isPresented: $showManageRepos) {
             ManageReposView()
                 .environmentObject(appState)

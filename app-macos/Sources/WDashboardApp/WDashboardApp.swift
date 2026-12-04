@@ -39,5 +39,7 @@ struct WDashboardApp: App {
                     }
                 }
         }
+        // Fits Now + Weather without the empty band below (docs/sdd.md §9).
+        .defaultSize(width: 920, height: 600)
     }
 }

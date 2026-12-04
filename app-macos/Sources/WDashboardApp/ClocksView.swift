@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Clocks — the right half of the top "Now" card (docs/sdd.md §9 item 1,
 /// ADR-006 / ADR-013). The first configured clock is the primary one: large
-/// time, the full date and optionally the Chinese lunar date. The others show
-/// their date only when it differs from the primary clock's.
+/// time, the full date and optionally the Chinese lunar date. The others stack in
+/// one column and show their date only when it differs from the primary's.
 struct ClocksView: View {
     @EnvironmentObject var appState: AppState
 
@@ -27,23 +27,29 @@ struct ClocksView: View {
                     }
                 }
             }
-            ForEach(appState.clocks.dropFirst()) { clock in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(clock.label)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    Text(clock.time)
-                        .font(.system(.title2, design: .monospaced))
-                        .monospacedDigit()
-                    if clock.dayOffset != 0 {
-                        Text("\(clock.weekday) · \(clock.dayOffset > 0 ? "+" : "-")\(abs(clock.dayOffset)) day")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            // Secondary clocks stack in one column whose top lines up with the
+            // primary's label, so a lone one does not float (docs/sdd.md §9 item 1).
+            if appState.clocks.count > 1 {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(appState.clocks.dropFirst()) { clock in
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 6) {
+                                Text(clock.label)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                                if clock.dayOffset != 0 {
+                                    Text("\(clock.weekday) · \(clock.dayOffset > 0 ? "+" : "-")\(abs(clock.dayOffset)) day")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            Text(clock.time)
+                                .font(.system(.title2, design: .monospaced))
+                                .monospacedDigit()
+                        }
+                        .help(clock.date)
                     }
                 }
-                // Align the secondary clocks' time with the primary's label row + a bit.
-                .padding(.top, 10)
-                .help(clock.date)
             }
         }
     }

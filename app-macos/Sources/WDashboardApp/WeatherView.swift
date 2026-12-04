@@ -10,14 +10,11 @@ struct WeatherView: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
+        // No card title: like the Now card, the small all-caps region titles
+        // (`TODAY · DALIAN`, `NEXT 5 DAYS`) lead the eye (docs/sdd.md §9 item 4).
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                Text("Weather").font(.headline)
-                if let label = appState.weatherReport?.locationLabel, !label.isEmpty {
-                    Text("· \(label)").font(.headline).foregroundStyle(.secondary)
-                }
-            }
             if !appState.weatherConfigured {
+                RegionTitle(text: "Weather")
                 Text("Not configured").foregroundStyle(.secondary).font(.subheadline)
             } else if let report = appState.weatherReport {
                 let split = splitDays(report)
@@ -28,8 +25,10 @@ struct WeatherView: View {
                     UpcomingPanel(report: report, days: days)
                 }
             } else if let error = appState.weatherError {
+                RegionTitle(text: "Weather")
                 Text(error).foregroundStyle(.red).font(.subheadline)
             } else {
+                RegionTitle(text: "Weather")
                 Text("Loading…").foregroundStyle(.secondary).font(.subheadline)
             }
         }
@@ -61,7 +60,7 @@ private struct TodayPanel: View {
     var body: some View {
         let now = report.current
         VStack(alignment: .leading, spacing: 8) {
-            RegionTitle(text: "Today")
+            RegionTitle(text: report.locationLabel.isEmpty ? "Today" : "Today · \(report.locationLabel)")
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: wmoSymbolName(now.weatherCode))
                     .symbolRenderingMode(.multicolor)
@@ -83,20 +82,26 @@ private struct TodayPanel: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let feels = now.apparentTemperature {
                     DetailRow(symbol: "thermometer.medium", text: "Feels like \(degrees(feels))")
+                        .foregroundStyle(.secondary)
                 }
                 if let wind = windText(now) {
                     DetailRow(symbol: "wind", text: wind)
+                        .foregroundStyle(.secondary)
                 }
                 if let precip = today?.precipitationProbabilityMax {
-                    DetailRow(symbol: "drop.fill", text: "Precip \(precip)%")
+                    let kind = precipKind(
+                        weatherCode: today?.weatherCode ?? now.weatherCode,
+                        tempMax: today?.tempMax ?? now.temperature,
+                        temperatureUnit: report.temperatureUnit)
+                    DetailRow(symbol: precipSymbol(kind), text: "Precip \(precip)%")
+                        .foregroundStyle(precipColor(precip))
                 }
             }
-            if let error {
-                Text("Updated \(updatedTime(report.fetchedAt)) · retrying")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help(error)
-            }
+            // Always-on freshness line (§8); turns into "· retrying" on error.
+            Text("Updated \(updatedTime(report.fetchedAt))" + (error == nil ? "" : " · retrying"))
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .help(error ?? "")
         }
         .padding(14)
         .frame(minWidth: 220, alignment: .leading)
@@ -116,7 +121,6 @@ private struct DetailRow: View {
             Text(text).monospacedDigit()
         }
         .font(.callout)
-        .foregroundStyle(.secondary)
     }
 }
 
@@ -138,30 +142,37 @@ private struct UpcomingPanel: View {
                         Text(index == 0 && day.date == tomorrow ? "Tomorrow" : dayTitle(day.date))
                             .font(.callout.weight(.medium))
                             .frame(width: 82, alignment: .leading)
+                        // Fixed frame: rain / snow glyphs are taller than a
+                        // plain cloud and must not stretch the row (§9 item 4).
                         Image(systemName: wmoSymbolName(day.weatherCode))
                             .symbolRenderingMode(.multicolor)
                             .font(.system(size: 18))
-                            .frame(width: 26)
+                            .frame(width: 26, height: 22)
                             .help(day.description)
                         Group {
                             if let precip = day.precipitationProbabilityMax {
-                                HStack(spacing: 2) {
-                                    Image(systemName: "drop.fill").font(.caption2)
+                                let kind = precipKind(
+                                    weatherCode: day.weatherCode, tempMax: day.tempMax,
+                                    temperatureUnit: report.temperatureUnit)
+                                HStack(spacing: 3) {
+                                    Image(systemName: precipSymbol(kind)).font(.caption2)
                                     Text("\(precip)%")
                                 }
+                                .foregroundStyle(precipColor(precip))
                             } else {
                                 Text("")
                             }
                         }
                         .font(.callout)
-                        .foregroundStyle(.blue)
-                        .frame(width: 52, alignment: .leading)
+                        .frame(width: 56, alignment: .leading)
                         Text(degrees(day.tempMin))
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                             .frame(width: 48, alignment: .trailing)
-                        RangeBar(low: low, high: high, dayMin: day.tempMin, dayMax: day.tempMax)
+                        RangeBar(
+                            low: low, high: high, dayMin: day.tempMin, dayMax: day.tempMax,
+                            unit: report.temperatureUnit)
                             .frame(minWidth: 100, maxWidth: .infinity)
                             .gridColumnAlignment(.leading)
                         Text(degrees(day.tempMax))
@@ -177,28 +188,86 @@ private struct UpcomingPanel: View {
 }
 
 /// One day's `[min, max]` drawn on the shared axis of all shown days
-/// (docs/sdd.md §9 item 4), cool-to-warm gradient.
+/// (docs/sdd.md §9 item 4). The gradient spans the whole axis and is coloured
+/// by absolute temperature, so each row only reveals its own stretch: a cold
+/// day reads blue, a warm one orange.
 private struct RangeBar: View {
     let low: Double
     let high: Double
     let dayMin: Double
     let dayMax: Double
+    let unit: String
 
     var body: some View {
         GeometryReader { geo in
             let span = max(high - low, 0.1)
-            let start = (dayMin - low) / span * geo.size.width
             let width = max((dayMax - dayMin) / span * geo.size.width, 6)
+            let start = min((dayMin - low) / span * geo.size.width, geo.size.width - width)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.secondary.opacity(0.15))
-                Capsule()
-                    .fill(LinearGradient(colors: [.cyan, .yellow, .orange], startPoint: .leading, endPoint: .trailing))
-                    .frame(width: width)
-                    .offset(x: min(start, geo.size.width - width))
+                LinearGradient(stops: axisStops, startPoint: .leading, endPoint: .trailing)
+                    .mask(
+                        Capsule()
+                            .frame(width: width)
+                            .offset(x: start)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    )
             }
         }
         .frame(height: 6)
     }
+
+    /// Colour stops along the axis `low…high`, sampled from the fixed scale.
+    private var axisStops: [Gradient.Stop] {
+        let samples = 12
+        return (0...samples).map { i in
+            let fraction = Double(i) / Double(samples)
+            let temp = low + (high - low) * fraction
+            return Gradient.Stop(color: temperatureColor(celsius: toCelsius(temp, unit)), location: fraction)
+        }
+    }
+}
+
+/// Fixed temperature colour scale in °C (docs/sdd.md §9 item 4).
+private let temperatureScale: [(celsius: Double, r: Double, g: Double, b: Double)] = [
+    (-20, 0x58, 0x56, 0xD6),
+    (-10, 0x00, 0x7A, 0xFF),
+    (0, 0x32, 0xAD, 0xE6),
+    (10, 0x34, 0xC7, 0x59),
+    (18, 0xFF, 0xCC, 0x00),
+    (26, 0xFF, 0x95, 0x00),
+    (34, 0xFF, 0x3B, 0x30),
+]
+
+private func temperatureColor(celsius t: Double) -> Color {
+    let scale = temperatureScale
+    if t <= scale[0].celsius { return rgb(scale[0]) }
+    for (a, b) in zip(scale, scale.dropFirst()) where t <= b.celsius {
+        let f = (t - a.celsius) / (b.celsius - a.celsius)
+        return Color(
+            red: (a.r + (b.r - a.r) * f) / 255,
+            green: (a.g + (b.g - a.g) * f) / 255,
+            blue: (a.b + (b.b - a.b) * f) / 255)
+    }
+    return rgb(scale[scale.count - 1])
+}
+
+private func rgb(_ s: (celsius: Double, r: Double, g: Double, b: Double)) -> Color {
+    Color(red: s.r / 255, green: s.g / 255, blue: s.b / 255)
+}
+
+private func toCelsius(_ value: Double, _ unit: String) -> Double {
+    unit == "fahrenheit" ? (value - 32) * 5 / 9 : value
+}
+
+/// Drop or snowflake (§7.4.1 `precip_kind`).
+private func precipSymbol(_ kind: PrecipKind) -> String {
+    kind == .snow ? "snowflake" : "drop.fill"
+}
+
+/// Below 20% the chance is noise: grey; from 20% up: the accent blue (§9 item 4).
+private func precipColor(_ percent: Int) -> Color {
+    percent >= 20 ? .blue : .secondary
 }
 
 // ---------------- Formatting helpers ----------------

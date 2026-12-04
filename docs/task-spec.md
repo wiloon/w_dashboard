@@ -26,7 +26,7 @@
 | M10 | 网络健康：延迟 / 丢包 / 抖动 / Captive / Wi-Fi 信息 + 手动测速（macOS 先落地，Linux 待跟进） | M3 |
 | M11 | app-windows（C# + .NET 10 + WinUI）：对齐 macOS 当前功能的完整实现 | M1, M5–M10 的规格 |
 | M12 | 番茄钟提醒加强：再提醒 + 休息结束响铃 + macOS 胶囊式菜单栏提醒 / Dock 角标（macOS 先落地，Linux / Windows 待跟进） | M8 |
-| M14 | Dashboard 改版：Repos 移入标签页（带需关注计数）、番茄钟环内状态 + 大号主按钮、主时钟完整日期 + 农历、天气"今天 / 未来"分区与逐日行（macOS 先落地，Linux / Windows 待跟进） | M13 |
+| M14 | Dashboard 改版（含第二轮打磨：绝对温度色标、降水雨 / 雪图标、副时钟竖排）：Repos 移入标签页（带需关注计数）、番茄钟环内状态 + 大号主按钮、主时钟完整日期 + 农历、天气"今天 / 未来"分区与逐日行（macOS 先落地，Linux / Windows 待跟进） | M13 |
 | M13 | Dashboard 打磨：天气重试、今日概况（最高/最低、体感、风）与未来 N 天、出错降级文案、主时钟放大、番茄钟主按钮放大（macOS 先落地，Linux / Windows 待跟进） | M3, M9 |
 
 > **M2、M3、M11 可并行**（都只依赖 M1 与对应规格）。各端各自独立实现全部逻辑与 UI，互不依赖。
@@ -381,6 +381,14 @@
 - **T14.3** app-linux：**待跟进**（农历需选定历表库并跑通 `lunar/` 向量）。
 - **T14.4** app-windows：**待跟进**（`ChineseLunisolarCalendar` + `lunar/` 向量）。
 - **验收**（macOS）：`swift test` 跑通 `lunar/`；Dashboard 只剩 Now + Weather；有 Needs Pull 的仓库时标签显示 `Repos (n)`。
+
+### M14 第二轮打磨（2026-12-04，macOS）
+
+- 区间条颜色按绝对温度的固定色标；预报行图标固定高度；窗口默认高度贴合内容。
+- Idle 环内预告专注时长；`Idle` 隐藏 `Stop`（保留占位）；副时钟竖排一列。
+- 天气卡去掉 `Weather` 标题、左区标题 `TODAY · <地点>`；常驻 `Updated HH:mm`。
+- 降水图标按 `precip_kind`（雨滴 / 雪花），`< 20%` 用灰色；新增 `docs/test-vectors/precip-kind/`。
+- Linux / Windows：**待跟进**。
 
 ## 验收基线（贯穿所有里程碑）
 

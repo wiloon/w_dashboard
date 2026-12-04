@@ -32,7 +32,11 @@ struct PomodoroPanelView: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(.secondary)
+                // Hidden in Idle but keeps its space, so starting a focus
+                // does not shift the layout (docs/sdd.md §9 item 1).
                 .disabled(view.phase == .idle)
+                .opacity(view.phase == .idle ? 0 : 1)
+                .accessibilityHidden(view.phase == .idle)
             }
         }
         .padding(10)
@@ -59,7 +63,7 @@ struct PomodoroPanelView: View {
                     .foregroundStyle(view.phase == .idle ? Color.secondary : accent)
                 Text(timeLabel)
                     .font(.system(size: 26, weight: .medium, design: .monospaced))
-                    .foregroundStyle(view.alerting ? accent : Color.primary)
+                    .foregroundStyle(view.alerting ? accent : (view.phase == .idle ? Color.secondary : Color.primary))
                     .monospacedDigit()
             }
         }
@@ -99,7 +103,8 @@ struct PomodoroPanelView: View {
 
     private var timeLabel: String {
         switch view.phase {
-        case .idle: return "--:--"
+        // Preview the focus length the primary button will start.
+        case .idle: return Self.mmss(Int64(appState.config.pomodoro.focusMinutes) * 60)
         case .focus, .brk: return Self.mmss(view.remainingSecs)
         case .focusEnded, .breakEnded: return "+" + Self.mmss(view.overtimeSecs)
         }

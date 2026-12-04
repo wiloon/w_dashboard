@@ -235,6 +235,22 @@ final class VectorTests: XCTestCase {
         }
     }
 
+    // ---- Precip kind (docs/sdd.md §7.4.1) ----
+
+    func testPrecipKindVectors() throws {
+        let url = try XCTUnwrap(try vectorFiles("precip-kind").first { $0.lastPathComponent == "cases.json" })
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            let code = try XCTUnwrap(row["weather_code"] as? Int)
+            let tempMax = try XCTUnwrap((row["temp_max"] as? NSNumber)?.doubleValue)
+            let unit = try XCTUnwrap(row["temperature_unit"] as? String)
+            XCTAssertEqual(
+                precipKind(weatherCode: code, tempMax: tempMax, temperatureUnit: unit).rawValue, row["expected"] as? String,
+                "precip kind mismatch for code \(code), \(tempMax) \(unit)")
+        }
+    }
+
     // ---- Lunar (docs/sdd.md §9.3) ----
 
     func testLunarVectors() throws {
