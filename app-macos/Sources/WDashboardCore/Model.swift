@@ -12,6 +12,17 @@ public enum RepoState: Equatable, Sendable {
     case error
 }
 
+extension RepoState {
+    /// Counts toward the `Repos (n)` tab badge (docs/sdd.md §9, ADR-016).
+    /// `Clean` and `NoUpstream` are not something to act on.
+    public var needsAttention: Bool {
+        switch self {
+        case .dirty, .needsPush, .needsPull, .diverged, .error: return true
+        case .clean, .noUpstream: return false
+        }
+    }
+}
+
 public struct RepoStatus: Equatable, Sendable {
     public var name: String
     public var path: String

@@ -106,6 +106,8 @@ enabled = true
 [[clocks]]
 label = "北京"
 tz = "Asia/Shanghai"
+# 可选：在主时钟（第一项）日期下显示中文农历
+lunar = true
 
 [[clocks]]
 label = "纽约"
@@ -305,6 +307,7 @@ port = 443
 |------|------|------|
 | `label` | string | 显示名（如"北京"） |
 | `tz` | string | IANA tz id（如 `Asia/Shanghai`） |
+| `lunar` | bool | 可选，缺省 `false`。为 `true` 且是主时钟（第一项）时，在其日期下显示中文农历（§9、§9.3）。内置缺省时钟列表中 `Beijing` 为 `true` |
 
 ### 5.6 PomodoroPhase / PomodoroState / PomodoroView（番茄钟，详见 §11）
 
@@ -653,26 +656,40 @@ porcelain v2 计数规则（精确）：
 
 ## 9. UI 设计要点（各端一致的信息架构）
 
-**UI 语言**：各端所有用户可见文案一律**英文**（AGENTS.md 核心约束 8）。本文档用中文撰写，但其中出现的 UI 文案以英文原文为准。
+**UI 语言**：各端所有用户可见文案一律**英文**（AGENTS.md 核心约束 8）。本文档用中文撰写，但其中出现的 UI 文案以英文原文为准。**唯一例外：农历日期只用中文**（如 `丙午年 十月廿六`，见下方时钟子区域与 §9.3）——农历译成英文没有意义。
 
-**顶部标签切换**：主窗口标题行放分段控件 `[ Dashboard | Network ]`（ADR-014）。`Dashboard`即下述四个分区；`Network`页见 §12.8。`network.enabled == false` 时不显示分段控件，窗口只有 `Dashboard`。
+**顶部标签切换**：主窗口顶部居中放分段控件 `[ Dashboard | Network | Repos ]`（ADR-014、[ADR-016](architecture/adr-016-repos-tab.md)），**不再放大号应用名标题**（与窗口标题重复，白占高度）。`network.enabled == false` 时只有 `[ Dashboard | Repos ]`。启动默认选中 `Dashboard`。
+- `Dashboard`：下方第 1、4 项（Now + Weather），从上到下。
+- `Network`：见 §12.8。
+- `Repos`：下方第 2、3 项（Repos + chezmoi）。**需关注计数**：`Repos` 段的文案带上需要处理的仓库数，写作 `Repos (2)`，为 0 时只写 `Repos`。计入的状态：`Dirty` / `NeedsPush` / `NeedsPull` / `Diverged` / `Error`；**不计** `Clean`、`NoUpstream`（本地分支没推过很常见，计入就成了噪音）。采集中的行沿用上次结果计数；首次采集、尚无结果的占位行不计（否则启动时计数会闪一下）。仓库在后台照常按 §8 刷新，与当前停在哪个标签页无关。
 
-`Dashboard`的**信息条目 5 项**（§1 概述 1–5），呈现为**四个视觉分区**，**从上到下**依次如下（顺序各端一致；布局细节可各端适配）：
+信息条目共 5 项（§1 概述 1–5），分属上述标签页，各项如下（布局细节可各端适配）：
 
 1. **当下（Now）**（置顶）：一张卡，左半**番茄钟**、右半**时钟**——都是"瞬时状态"（见 [ADR-013](architecture/adr-013-now-panel-merge.md)）。
-   - **番茄钟子区域**：phase 标签、剩余 `mm:ss`（`*Ended` 显示 `+mm:ss` 超时）、**环形进度环**（进度 = §11.2 的 `progress`，`mm:ss` / `+mm:ss` 居中，环色随 phase；`*Ended` 整环填满并变色）；两个按钮——一个**主切换按钮**（ADR-012 「Next」）+ `Stop`。主切换按钮是全应用点击最频繁的控件，用**大号、加宽**的点击区域（macOS：`controlSize(.large)` + 最小宽 120pt），`Stop` 为次要按钮。主按钮的文案与它触发的事件都由 phase 决定：`Focus`/`FocusEnded` → `Start break`（发 `StartBreak`），其余 phase（`Idle`/`Break`/`BreakEnded`）→ `Start focus`（发 `StartFocus`）；在 `*Ended` phase 点它同时完成"确认"。`Stop` 在 `Idle` 时禁用。`pomodoro.enabled == false` 时番茄钟子区域隐藏，卡片退化为纯时钟。详见 §11。番茄钟放在最上面是因为它是唯一需要主动操作的部分，其余都是只读监视；`*Ended` 高亮边框与空闲提醒的琥珀提示**只作用于番茄钟子区域**，不波及右半时钟。
-   - **时钟子区域**：每个配置时区一列（label + 当前时间），实时更新。日期可省略或缩为小字 / hover 查看。**`[[clocks]]` 的第一项是主时钟**，时间用明显更大的字号显示（缺省配置即 `Beijing`）；其余时钟保持常规字号。不新增配置字段——想换主时钟就调整 `[[clocks]]` 的顺序。
+   - **番茄钟子区域**：**环形进度环**（直径约 120pt；进度 = §11.2 的 `progress`，环色随 phase；`*Ended` 整环填满并变色），**环内**上下两行居中：上为 phase 标签（小号、全大写、环色：`IDLE` / `FOCUS` / `BREAK` / `FOCUS DONE` / `BREAK DONE`），下为大号等宽时间（剩余 `mm:ss`；`*Ended` 显示 `+mm:ss` 超时；`Idle` 显示 `--:--`）。环右侧一列两个按钮：
+     - **主切换按钮**（ADR-012 「Next」）：全应用点击最频繁的控件，做成**大号胶囊按钮**——高约 44pt（macOS 推荐的大点击区域）、宽约 168pt，图标 + 文字（`Start focus` 配播放图标、`Start break` 配咖啡杯图标），填充色 = 它将进入的阶段的颜色（`Start focus` 绿、`Start break` 蓝），`*Ended` 时改用当前告警色（红 / 橙）以示必须确认。文案与事件由 phase 决定：`Focus`/`FocusEnded` → `Start break`（发 `StartBreak`），其余 phase（`Idle`/`Break`/`BreakEnded`）→ `Start focus`（发 `StartFocus`）；在 `*Ended` phase 点它同时完成"确认"。
+     - `Stop`：降为主按钮下方的小号无边框文字按钮（带停止图标），`Idle` 时禁用。
+     `pomodoro.enabled == false` 时番茄钟子区域隐藏，卡片退化为纯时钟。详见 §11。番茄钟放在最上面是因为它是唯一需要主动操作的部分，其余都是只读监视；`*Ended` 高亮边框与空闲提醒的琥珀提示**只作用于番茄钟子区域**，不波及右半时钟。
+   - **时钟子区域**：每个配置时区一列，实时更新。**`[[clocks]]` 的第一项是主时钟**（缺省配置即 `Beijing`），想换主时钟就调整 `[[clocks]]` 的顺序。
+     - **主时钟**：label；大号等宽时间 `HH:mm:ss`；**完整日期** `Fri, Dec 4, 2026`（英文星期缩写、月份缩写，`en_US_POSIX`），字号与对比度足以一眼读清（macOS：`callout`、次要色，而非最淡的 tertiary 小字）；若该时钟 `lunar = true`（§5.5），日期下再一行**中文农历** `丙午年 十月廿六`（§9.3），样式同日期。
+     - **其余时钟**：label + 常规字号时间；**日期只在与主时钟的本地日期不同时显示**，写作 `Thu · -1 day` / `Sat · +1 day`（该时钟本地星期缩写 + 与主时钟的日差），平时不重复显示日期。
    - **落地状态**：macOS 已按此合并（ADR-013），Windows 按此实现（ADR-015）；**Linux Slint 主窗口待跟进**——在跟进前可保留"番茄钟单行置顶 + 时钟单独卡"，只要信息顺序不变（§9 允许布局各端适配）。KDE plasmoid（`app-linux/plasmoid/`）是面板小组件、对应 macOS 菜单栏项，已把北京时钟 + phase 并在一起，不受本条影响。
-2. **Repos**：分区标题行有 `Manage…`（打开 §4.1 的 `Manage repos` 对话框）与整体 `Refresh` 按钮。列表/卡片，显示 name、branch、状态徽标（颜色区分 Clean/Dirty/NeedsPush/NeedsPull/Diverged/NoUpstream/Error），可展开看 ahead/behind 与文件计数；显示 `last_fetch_at`。每行按 §7.5 的 `allowed_actions` 显示 Pull / Push 按钮（Fetch 按钮仅在 `general.fetch_remote == false` 时显示，见 §7.5）：执行期间禁用并显示进行中文案，结束后自动重采该行并在 name 那一行**同行内**显示一行结果（成功绿 / 失败红，过长则省略号截断、hover 看全文），不另占纵向空间以免行高参差；结果在下次整体刷新时清除。每行还有一个小的**单行刷新图标按钮**（双箭头循环图标；刷新中转圈/半透明），只重采该行（见 §8、§8.1 的"定向单行采集"），任何状态下都可用（含 `Error` 行）。
-3. **chezmoi**：源仓库同步徽标 + 待应用差异列表；未启用则隐藏或灰显。
-4. **Weather**：左侧"今天"，右侧"未来 N 天"（按 §7.4.1 `split_days` 拆分，图标来自 WMO code 映射）。
-   - **左侧（今天）**：地点名；当前天气图标 + 当前温度（大字）+ 文案；旁边一列小字，**某项数据缺失就整行不显示**：
-     - `H 6.0°  L -4.0°`：今日最高 / 最低（来自 `today`）
-     - `Feels like -1.5°C`：体感温度
-     - `Wind NW 4 (22 km/h)`：风向（`wind_compass`）+ 风力等级（`wind_beaufort`）+ 风速（四舍五入到整数 km/h）；只有风速没有风向时写 `Wind 4 (22 km/h)`
-     - `Precip 10%`：今日最大降水概率
-   - **右侧（未来 N 天）**：只显示 `upcoming`，不含今天，最多 `forecast_days` 项。每项的日期标题：第一项若是今天的下一天写 `Tomorrow`，其余写 `Fri 12/05`（英文星期缩写 + `MM/dd`，按公历由 `date` 推出，与时区无关）。
-   - **出错**：有上次成功的报告时，保留该报告，在左侧底部用次要色小字显示 `Updated 14:05 · retrying`（`fetched_at` 的本机 `HH:mm`），完整错误文案放进 hover 提示，不再显示红字；从未成功过时，才用红字直接显示错误文案。
+2. **Repos**（`Repos` 标签页）：分区标题行有 `Manage…`（打开 §4.1 的 `Manage repos` 对话框）与整体 `Refresh` 按钮。列表/卡片，显示 name、branch、状态徽标（颜色区分 Clean/Dirty/NeedsPush/NeedsPull/Diverged/NoUpstream/Error），可展开看 ahead/behind 与文件计数；显示 `last_fetch_at`。每行按 §7.5 的 `allowed_actions` 显示 Pull / Push 按钮（Fetch 按钮仅在 `general.fetch_remote == false` 时显示，见 §7.5）：执行期间禁用并显示进行中文案，结束后自动重采该行并在 name 那一行**同行内**显示一行结果（成功绿 / 失败红，过长则省略号截断、hover 看全文），不另占纵向空间以免行高参差；结果在下次整体刷新时清除。每行还有一个小的**单行刷新图标按钮**（双箭头循环图标；刷新中转圈/半透明），只重采该行（见 §8、§8.1 的"定向单行采集"），任何状态下都可用（含 `Error` 行）。
+3. **chezmoi**（`Repos` 标签页，在 Repos 之下）：源仓库同步徽标 + 待应用差异列表；未启用则隐藏或灰显。
+4. **Weather**（`Dashboard`，Now 之下）：一张卡，按 §7.4.1 `split_days` 拆成**今天**与**未来 N 天**两个视觉上明确区分的区域（图标来自 WMO code 映射）：
+   - **区分方式**：两区各有一个小号全大写的区标题——左 `TODAY`、右 `NEXT 5 DAYS`（数字 = 实际显示的天数）；左区放在一块浅色底的内嵌圆角块里（"此刻"），右区无底色（"之后"），两区之间留出明显间距。地点名放在卡片标题行：`Weather · Dalian`。
+   - **左区（今天）**，从上到下：
+     - 当前天气图标 + **当前温度**（全卡最大字号，带单位，如 `10.6°C`）；
+     - 文案（如 `Overcast`）；
+     - `H 10.7°  L 1.2°`：今日最高 / 最低（来自 `today`），正文字号、加粗；
+     - 一组带图标的细节行（次要色、同一字号、图标列对齐），**某项数据缺失就整行不显示**：`Feels like 8.4°`（体感）、`SW 2 · 8 km/h`（风：`wind_compass` + `wind_beaufort` + 风速四舍五入到整数 km/h；无风向时为 `2 · 8 km/h`）、`Precip 6%`（今日最大降水概率）。
+   - **右区（未来 N 天）**：只显示 `upcoming`，不含今天，最多 `forecast_days` 项；**一天一行**，各行等高、按列对齐：
+     - 日期：第一项若是今天的下一天写 `Tomorrow`，其余写 `Sun 12/06`（英文星期缩写 + `MM/dd`，按公历由 `date` 推出，与时区无关）；
+     - 天气图标（文案如 `Moderate drizzle` 放进 hover 提示）；
+     - 降水概率：水滴图标 + `56%`（无数据则留空，列宽不变）；
+     - 最低温、**温度区间条**、最高温：区间条的横轴取所有显示天的最低最低温 ~ 最高最高温，每行在其上画出当天 `[temp_min, temp_max]` 一段（冷色到暖色渐变），几天之间的升降温一眼可见。
+   - **数字格式**：温度一律**保留数据源的精度**——Open-Meteo 温度为 1 位小数，各端固定按 1 位小数显示（`9.0°`、`-1.8°`），不取整。**单位符号只在当前温度上出现一次**（`°C` / `°F`），其余温度只写 `°`。
+   - **出错**：有上次成功的报告时，保留该报告，在左区底部用次要色小字显示 `Updated 14:05 · retrying`（`fetched_at` 的本机 `HH:mm`），完整错误文案放进 hover 提示，不显示红字；从未成功过时，才用红字直接显示错误文案。
 
 颜色语义（各端一致）：绿=Clean、黄=NeedsPush/NeedsPull/Dirty、红=Diverged/Error、灰=NoUpstream/未配置/采集中（§8.1）；番茄钟 `FocusEnded` 用红、`BreakEnded` 用橙（§11.4）。
 
@@ -734,6 +751,16 @@ porcelain v2 计数规则（精确）：
 - 自启只在用户登录时拉起一次；用户主动退出后不自动重启。
 - 卸载：删除自启项、快捷方式 / 启动器入口与安装目录；**不删除用户配置文件**。
 
+### 9.3 农历日期（主时钟，`lunar = true`）
+
+1. **换算**：取主时钟时区下的**本地日期**，用各平台自带的中国农历历法换算出 `(cycle_year, month, day, is_leap_month)`——macOS `Calendar(identifier: .chinese)`，Windows `ChineseLunisolarCalendar`，Linux 用实现了同一套紫金山天文台历表的库或内置表。`cycle_year` 为六十甲子序号 1–60（1 = 甲子）。
+2. **格式化**（纯函数 `lunar_label(cycle_year, month, day, is_leap_month)`）：`<干支>年 <月><日>`，中间一个半角空格。
+   - 干支：天干 `甲乙丙丁戊己庚辛壬癸[(cycle_year-1) % 10]` + 地支 `子丑寅卯辰巳午未申酉戌亥[(cycle_year-1) % 12]`（年份按农历正月初一切换，不按立春）。
+   - 月：`正月 二月 三月 四月 五月 六月 七月 八月 九月 十月 冬月 腊月`；闰月前加 `闰`（如 `闰六月`）。
+   - 日：`初一…初十`、`十一…十九`、`二十`、`廿一…廿九`、`三十`。
+3. **向量**：`docs/test-vectors/lunar/dates.json`，每条 `{ date, cycle_year, month, day, is_leap_month, expected }`——`date` → 前四个字段锁定步骤 1 的换算，前四个字段 → `expected` 锁定步骤 2 的格式化。覆盖正月初一、除夕（腊月廿九 / 三十）、闰月首末日、`初十` / `二十` / `廿一` / `三十`、冬月、腊月。
+4. **语言**：这是 §9 "UI 一律英文"的唯一例外（AGENTS.md 约束 8）。
+
 ## 10. 行为契约与测试向量（保证各端一致的核心机制）
 
 由于各端是独立实现（ADR-002），一致性不靠"同一份编译产物"，而靠**共享的测试向量**：用纯数据定义一组 `输入 → 期望输出`，**各端各自的测试都读同一份向量、必须得到同一结果**。
@@ -757,6 +784,7 @@ porcelain v2 计数规则（精确）：
 4. **chezmoi-status/**：`input` = `chezmoi status` 文本；`expected` = `ChezmoiEntry[]`。
 5. **weather-json/**：`input` = Open-Meteo `forecast` 返回 JSON（含正常、缺字段、空 daily 等用例）；`expected` = `WeatherReport`（含降级表现）。
 6. **wmo-codes**：weather_code → 文案 的完整映射表（各端共同引用，避免文案分叉）。
+6b. **lunar/**：公历日期 → 农历分量 → 中文标签（§9.3 步骤 3）。
 6a. **wind/**：`beaufort.json` = `[{ "speed_kmh", "expected" }]`，覆盖每级下限恰好相等、下限之下一点、0、负数、超 12 级；`compass.json` = `[{ "direction_deg", "expected" }]`，覆盖 8 个方位中心、`22.5` 等边界、`0` / `360` / 负数 / 超 360（§7.4.1）。`weather-json/` 的用例另带可选 `expected_split = { today: date | null, upcoming: [date…] }`，锁定 `split_days`；`expected.current` 中的 `date` / `apparent_temperature` / `wind_speed` / `wind_direction` 为新增字段（缺失期望值即 `null`）。
 7. **pomodoro/**：`input` = `{ phase, phase_started_at, focus_secs, break_secs, now }`；`expected` = `PomodoroView`。须覆盖每个 phase、临界（`elapsed == duration`）、overtime、`Idle`。锁定 `pomodoro_view` 各端一致（§11.2）。
 8. **pomodoro-transition/**：`input` = `{ state, event, now }`；`expected` = 迁移后的 `PomodoroState`。须覆盖 §11.3 的每条迁移规则 + `Tick` 触发 `*Ended` 的临界 + `*Ended` 超时很久（数小时）`Tick` 仍不变（无自动收工）。锁定 `pomodoro_reduce` 各端一致。

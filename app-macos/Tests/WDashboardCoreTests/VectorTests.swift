@@ -235,6 +235,29 @@ final class VectorTests: XCTestCase {
         }
     }
 
+    // ---- Lunar (docs/sdd.md §9.3) ----
+
+    func testLunarVectors() throws {
+        let url = try XCTUnwrap(try vectorFiles("lunar").first { $0.lastPathComponent == "dates.json" })
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+        XCTAssertFalse(rows.isEmpty)
+        let tz = TimeZone(identifier: "Asia/Shanghai")!
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = tz
+        for row in rows {
+            let dateString = try XCTUnwrap(row["date"] as? String)
+            let parts = dateString.split(separator: "-").compactMap { Int($0) }
+            let date = try XCTUnwrap(gregorian.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12)))
+            let expectedComponents = LunarDate(
+                cycleYear: try XCTUnwrap(row["cycle_year"] as? Int),
+                month: try XCTUnwrap(row["month"] as? Int),
+                day: try XCTUnwrap(row["day"] as? Int),
+                isLeapMonth: try XCTUnwrap(row["is_leap_month"] as? Bool))
+            XCTAssertEqual(lunarDate(of: date, in: tz), expectedComponents, "lunar conversion mismatch for \(dateString)")
+            XCTAssertEqual(lunarLabel(expectedComponents), row["expected"] as? String, "lunar label mismatch for \(dateString)")
+        }
+    }
+
     // ---- Wind (docs/sdd.md §7.4.1) ----
 
     func testWindBeaufortVectors() throws {

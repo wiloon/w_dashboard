@@ -26,6 +26,7 @@
 | M10 | 网络健康：延迟 / 丢包 / 抖动 / Captive / Wi-Fi 信息 + 手动测速（macOS 先落地，Linux 待跟进） | M3 |
 | M11 | app-windows（C# + .NET 10 + WinUI）：对齐 macOS 当前功能的完整实现 | M1, M5–M10 的规格 |
 | M12 | 番茄钟提醒加强：再提醒 + 休息结束响铃 + macOS 胶囊式菜单栏提醒 / Dock 角标（macOS 先落地，Linux / Windows 待跟进） | M8 |
+| M14 | Dashboard 改版：Repos 移入标签页（带需关注计数）、番茄钟环内状态 + 大号主按钮、主时钟完整日期 + 农历、天气"今天 / 未来"分区与逐日行（macOS 先落地，Linux / Windows 待跟进） | M13 |
 | M13 | Dashboard 打磨：天气重试、今日概况（最高/最低、体感、风）与未来 N 天、出错降级文案、主时钟放大、番茄钟主按钮放大（macOS 先落地，Linux / Windows 待跟进） | M3, M9 |
 
 > **M2、M3、M11 可并行**（都只依赖 M1 与对应规格）。各端各自独立实现全部逻辑与 UI，互不依赖。
@@ -365,6 +366,21 @@
 - **T13.3** app-linux：**待跟进**。
 - **T13.4** app-windows：**待跟进**。
 - **验收**（macOS）：`swift test` 跑通 `wind/` 与 `weather-json/`（含 `expected_split`）；断网或切换 VPN 后天气在 1 分钟内自行恢复，期间只显示 `Updated HH:mm · retrying`；右侧不含今天且满 `forecast_days` 天。
+
+## M14 — Dashboard 改版：Repos 标签页 / 番茄钟 / 主时钟农历 / 天气分区
+
+> 依据 ADR-016、ADR-006 修订、SDD §5.5、§9（标签、第 1、4 项）、§9.3、§10.2 第 6b 项；AGENTS.md 约束 8 的农历例外。
+
+- **T14.1** 规格先行：上述文档；`docs/test-vectors/lunar/dates.json`；`config.example.toml` 的 `lunar`。
+- **T14.2** app-macos（✅ 本次交付）：
+  - `WDashboardCore`：`ClockConfig.lunar`（缺省时钟 `Beijing` 为 `true`）；`lunarLabel` / `lunarDateLabel`；`repoNeedsAttention`；对应测试。
+  - `ContentView`：去掉大标题，标签 `Dashboard | Network | Repos (n)`；`Repos` 页放仓库列表。
+  - `PomodoroPanelView`：120pt 环，环内 phase + 时间；44pt 高胶囊主按钮（阶段色 + 图标），`Stop` 为下方小号文字按钮。
+  - `ClocksView`：主时钟完整日期 + 农历；副时钟仅在日期不同时显示日差。
+  - `WeatherView`：`TODAY` / `NEXT N DAYS` 两区，逐日行 + 温度区间条，温度 1 位小数、单位只出现在当前温度。
+- **T14.3** app-linux：**待跟进**（农历需选定历表库并跑通 `lunar/` 向量）。
+- **T14.4** app-windows：**待跟进**（`ChineseLunisolarCalendar` + `lunar/` 向量）。
+- **验收**（macOS）：`swift test` 跑通 `lunar/`；Dashboard 只剩 Now + Weather；有 Needs Pull 的仓库时标签显示 `Repos (n)`。
 
 ## 验收基线（贯穿所有里程碑）
 

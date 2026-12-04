@@ -23,6 +23,7 @@ Trade-offs（取舍）→ Consequences（后果与缓解）→ Revisit Trigger�
 | [ADR-013](adr-013-now-panel-merge.md) | 面板密度：番茄钟与时钟合并为顶部「当下（Now）」区，进度条改环形（macOS 先落地，Linux 待跟进） | Accepted |
 | [ADR-014](adr-014-network-health.md) | 网络健康：`Network`标签页，测实际路径的延迟 / 丢包 / 抖动 + 手动测速（macOS 先落地，Linux 待跟进） | Accepted |
 | [ADR-015](adr-015-windows-winui.md) | 新增 Windows 端：C# + .NET 10 + WinUI（Windows App SDK）独立原生实现 | Accepted |
+| [ADR-016](adr-016-repos-tab.md) | Repos 移入独立标签页 `[ Dashboard \| Network \| Repos ]`，Dashboard 只留 Now + Weather（macOS 先落地） | Accepted |
 
 ## 设计总原则
 

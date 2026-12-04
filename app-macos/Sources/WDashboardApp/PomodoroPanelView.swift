@@ -11,59 +11,67 @@ struct PomodoroPanelView: View {
     private var view: PomodoroView { appState.pomodoro }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
+        HStack(alignment: .center, spacing: 20) {
             ring
 
-            VStack(alignment: .leading, spacing: 10) {
-                Text(phaseLabel)
-                    .font(.system(.headline, weight: .semibold))
-                    .foregroundStyle(view.alerting ? accent : Color.primary)
-
-                HStack(spacing: 8) {
-                    // One toggle button that walks the cycle Focus → Break → Focus…
-                    // (ADR-012 「Next」). Its label always names the *next* click, and
-                    // in a `*Ended` phase that same click also acknowledges the alert.
-                    // The primary toggle is the most-clicked control in the app,
-                    // so it gets a large, wide hit target (docs/sdd.md §9);
-                    // `Stop` stays secondary.
-                    Button { appState.pomodoroEvent(primaryEvent) } label: {
-                        Text(primaryLabel)
-                            .font(.system(.body, weight: .semibold))
-                            .frame(minWidth: 120)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .tint(view.alerting ? accent : .accentColor)
-                    Button("Stop") { appState.pomodoroEvent(.stop) }
-                        .controlSize(.large)
-                        .disabled(view.phase == .idle)
+            VStack(alignment: .center, spacing: 8) {
+                // One toggle button that walks the cycle Focus → Break → Focus…
+                // (ADR-012 「Next」). Its label always names the *next* click, and
+                // in a `*Ended` phase that same click also acknowledges the alert.
+                // It is the most-clicked control in the app, hence the large
+                // 44pt-tall capsule (docs/sdd.md §9 item 1).
+                Button { appState.pomodoroEvent(primaryEvent) } label: {
+                    Label(primaryLabel, systemImage: primaryEvent == .startBreak ? "cup.and.saucer.fill" : "play.fill")
                 }
+                .buttonStyle(PrimaryCapsuleButtonStyle(color: primaryColor))
+                .help(primaryLabel)
+
+                Button { appState.pomodoroEvent(.stop) } label: {
+                    Label("Stop", systemImage: "stop.fill")
+                        .font(.callout)
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .disabled(view.phase == .idle)
             }
         }
         .padding(10)
         .overlay(
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(view.alerting ? accent : Color.clear, lineWidth: 2)
         )
     }
 
-    /// Circular progress ring with the remaining / overtime time centred
-    /// (ADR-013: replaces the horizontal progress bar to save width).
+    /// Circular progress ring with the phase and the remaining / overtime
+    /// time stacked inside (ADR-013, docs/sdd.md §9 item 1).
     private var ring: some View {
         ZStack {
             Circle()
-                .stroke(Color.secondary.opacity(0.25), lineWidth: 6)
+                .stroke(Color.secondary.opacity(0.2), lineWidth: 8)
             Circle()
                 .trim(from: 0, to: max(0.0, min(1.0, view.progress)))
-                .stroke(accent, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .stroke(accent, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(timeLabel)
-                .font(.system(.title3, design: .monospaced))
-                .foregroundStyle(view.alerting ? accent : Color.primary)
-                .monospacedDigit()
+            VStack(spacing: 2) {
+                Text(phaseLabel.uppercased())
+                    .font(.system(size: 11, weight: .semibold))
+                    .tracking(1.2)
+                    .foregroundStyle(view.phase == .idle ? Color.secondary : accent)
+                Text(timeLabel)
+                    .font(.system(size: 26, weight: .medium, design: .monospaced))
+                    .foregroundStyle(view.alerting ? accent : Color.primary)
+                    .monospacedDigit()
+            }
         }
-        .frame(width: 76, height: 76)
+        .frame(width: 120, height: 120)
         .animation(.linear(duration: 0.25), value: view.progress)
+    }
+
+    /// Fill of the primary button: the colour of the phase it starts (focus
+    /// green / break blue), or the alert colour while a `*Ended` waits.
+    private var primaryColor: Color {
+        if view.alerting { return accent }
+        return primaryEvent == .startBreak ? .blue : .green
     }
 
     /// Focus / FocusEnded → the next click starts a break; every other phase
@@ -110,5 +118,22 @@ struct PomodoroPanelView: View {
     private static func mmss(_ secs: Int64) -> String {
         let s = max(0, secs)
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
+/// Large capsule button for the pomodoro's primary action (docs/sdd.md §9 item 1):
+/// 44pt tall, ~168pt wide, white label on the phase colour.
+private struct PrimaryCapsuleButtonStyle: ButtonStyle {
+    let color: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 168, height: 44)
+            .background(Capsule().fill(color.opacity(configuration.isPressed ? 0.75 : 1)))
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }

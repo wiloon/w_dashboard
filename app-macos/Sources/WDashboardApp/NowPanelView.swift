@@ -10,7 +10,7 @@ struct NowPanelView: View {
         HStack(alignment: .center, spacing: 24) {
             if appState.config.pomodoro.enabled {
                 PomodoroPanelView()
-                Divider().frame(height: 76)
+                Divider().frame(height: 110)
             }
             ClocksView()
             Spacer(minLength: 0)

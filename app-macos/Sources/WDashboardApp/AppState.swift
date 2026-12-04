@@ -14,11 +14,19 @@ import Network
 import SwiftUI
 import WDashboardCore
 
+/// One clock column (docs/sdd.md §9 item 1). The first row is the primary clock.
 struct ClockRow: Identifiable {
     var id: String { label }
     var label: String
     var time: String
+    /// `Fri, Dec 4, 2026`.
     var date: String
+    /// `Fri` — shown on a secondary clock only when its date differs.
+    var weekday: String
+    /// Local calendar day minus the primary clock's (0 on the primary itself).
+    var dayOffset: Int
+    /// Chinese lunar date (`丙午年 十月廿六`); only for a primary clock with `lunar = true`.
+    var lunar: String?
 }
 
 @MainActor
@@ -359,6 +367,17 @@ final class AppState: ObservableObject {
 
     /// Placeholder row shown while a repo is being collected: the previous
     /// status for the same path when we have one, otherwise a bare entry.
+    /// Repos needing action, for the `Repos (n)` tab badge (docs/sdd.md §9,
+    /// ADR-016). A row being re-collected keeps its previous result; a
+    /// placeholder that has no result yet (bare `Error` with no message) is
+    /// not counted, so the badge does not flash on startup.
+    var reposNeedingAttention: Int {
+        repoStatuses.enumerated().filter { index, status in
+            let placeholder = pendingRepoIndices.contains(index) && status.state == .error && status.error == nil
+            return status.state.needsAttention && !placeholder
+        }.count
+    }
+
     private func seededStatus(for repo: RepoConfig) -> RepoStatus {
         let derivedName = repo.name ?? (repo.path as NSString).lastPathComponent
         let name = derivedName.isEmpty ? repo.path : derivedName
@@ -516,24 +535,45 @@ final class AppState: ObservableObject {
     }
 
     private static func computeClocks(_ configs: [ClockConfig], now: Date) -> [ClockRow] {
-        configs.map { clock in
+        var primaryDay: Int?
+        return configs.enumerated().map { index, clock in
             let tz = TimeZone(identifier: clock.tz) ?? TimeZone(identifier: "UTC")!
-            return ClockRow(label: clock.label, time: timeFormatter(tz).string(from: now), date: dateFormatter(tz).string(from: now))
+            let day = localDayNumber(now, tz)
+            if primaryDay == nil { primaryDay = day }
+            return ClockRow(
+                label: clock.label,
+                time: formatter("HH:mm:ss", tz).string(from: now),
+                date: formatter("EEE, MMM d, yyyy", tz).string(from: now),
+                weekday: formatter("EEE", tz).string(from: now),
+                dayOffset: day - (primaryDay ?? day),
+                lunar: index == 0 && clock.lunar ? lunarLabel(lunarDate(of: now, in: tz)) : nil
+            )
         }
     }
 
-    private static func timeFormatter(_ tz: TimeZone) -> DateFormatter {
+    /// Clock formatters are rebuilt every second otherwise; cache by format + tz.
+    private static var formatterCache: [String: DateFormatter] = [:]
+
+    private static func formatter(_ format: String, _ tz: TimeZone) -> DateFormatter {
+        let key = format + "|" + tz.identifier
+        if let cached = formatterCache[key] { return cached }
         let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = tz
-        f.dateFormat = "HH:mm:ss"
+        f.dateFormat = format
+        formatterCache[key] = f
         return f
     }
 
-    private static func dateFormatter(_ tz: TimeZone) -> DateFormatter {
-        let f = DateFormatter()
-        f.timeZone = tz
-        f.dateFormat = "yyyy-MM-dd (EEE)"
-        return f
+    /// Days since 1970-01-01 of `date`'s local calendar day in `tz`.
+    private static func localDayNumber(_ date: Date, _ tz: TimeZone) -> Int {
+        var local = Calendar(identifier: .gregorian)
+        local.timeZone = tz
+        let c = local.dateComponents([.year, .month, .day], from: date)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let midnight = utc.date(from: c) ?? date
+        return Int((midnight.timeIntervalSince1970 / 86_400).rounded(.down))
     }
 
     private static let lastUpdatedFormatter: DateFormatter = {

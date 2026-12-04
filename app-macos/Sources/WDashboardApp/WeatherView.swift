@@ -1,23 +1,31 @@
 import SwiftUI
 import WDashboardCore
 
-/// Weather card (docs/sdd.md §9 item 4): today on the left — current
-/// conditions plus today's high/low, feels-like, wind and precipitation —
-/// and the next `forecast_days` days on the right (`splitDays`, §7.4.1).
+/// Weather card (docs/sdd.md §9 item 4). Two clearly separate regions, split
+/// by `splitDays` (§7.4.1): TODAY on the left, in a tinted inset block, and
+/// NEXT N DAYS on the right, one aligned row per day with a temperature range
+/// bar. Temperatures keep the source's one decimal; the unit symbol appears
+/// only on the current temperature.
 struct WeatherView: View {
     @EnvironmentObject var appState: AppState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Weather").font(.headline)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Text("Weather").font(.headline)
+                if let label = appState.weatherReport?.locationLabel, !label.isEmpty {
+                    Text("· \(label)").font(.headline).foregroundStyle(.secondary)
+                }
+            }
             if !appState.weatherConfigured {
                 Text("Not configured").foregroundStyle(.secondary).font(.subheadline)
             } else if let report = appState.weatherReport {
                 let split = splitDays(report)
                 let forecastDays = appState.config.weather?.forecastDays ?? split.upcoming.count
-                HStack(alignment: .top, spacing: 24) {
-                    today(report, split.today)
-                    upcoming(report, Array(split.upcoming.prefix(forecastDays)))
+                let days = Array(split.upcoming.prefix(forecastDays))
+                HStack(alignment: .top, spacing: 28) {
+                    TodayPanel(report: report, today: split.today, error: appState.weatherError)
+                    UpcomingPanel(report: report, days: days)
                 }
             } else if let error = appState.weatherError {
                 Text(error).foregroundStyle(.red).font(.subheadline)
@@ -26,110 +34,191 @@ struct WeatherView: View {
             }
         }
         .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
     }
+}
 
-    // ---------------- Left: today ----------------
+/// Small all-caps region title (`TODAY`, `NEXT 5 DAYS`).
+private struct RegionTitle: View {
+    let text: String
 
-    private func today(_ report: WeatherReport, _ day: WeatherDay?) -> some View {
-        let unit = report.temperatureUnit
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(1.2)
+            .foregroundStyle(.secondary)
+    }
+}
+
+// ---------------- Left: today ----------------
+
+private struct TodayPanel: View {
+    let report: WeatherReport
+    let today: WeatherDay?
+    let error: String?
+
+    var body: some View {
         let now = report.current
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(report.locationLabel).font(.subheadline.bold())
-            HStack(alignment: .center, spacing: 16) {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 8) {
-                        Image(systemName: wmoSymbolName(now.weatherCode))
-                            .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 32))
-                        Text(temperatureString(now.temperature, unit))
-                            .font(.system(size: 32, weight: .semibold))
-                    }
-                    Text(now.description).foregroundStyle(.secondary)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    if let day {
-                        Text("H \(shortTemp(day.tempMax))  L \(shortTemp(day.tempMin))")
-                            .font(.callout.weight(.semibold))
-                    }
-                    if let feels = now.apparentTemperature {
-                        detail("Feels like \(temperatureString(feels, unit))")
-                    }
-                    if let wind = windString(now) {
-                        detail(wind)
-                    }
-                    if let precip = day?.precipitationProbabilityMax {
-                        detail("Precip \(precip)%")
-                    }
+        VStack(alignment: .leading, spacing: 8) {
+            RegionTitle(text: "Today")
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: wmoSymbolName(now.weatherCode))
+                    .symbolRenderingMode(.multicolor)
+                    .font(.system(size: 36))
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(temperatureWithUnit(now.temperature, report.temperatureUnit))
+                        .font(.system(size: 34, weight: .semibold))
+                        .monospacedDigit()
+                    Text(now.description)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
-            if let error = appState.weatherError {
+            if let today {
+                Text("H \(degrees(today.tempMax))   L \(degrees(today.tempMin))")
+                    .font(.body.weight(.semibold))
+                    .monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                if let feels = now.apparentTemperature {
+                    DetailRow(symbol: "thermometer.medium", text: "Feels like \(degrees(feels))")
+                }
+                if let wind = windText(now) {
+                    DetailRow(symbol: "wind", text: wind)
+                }
+                if let precip = today?.precipitationProbabilityMax {
+                    DetailRow(symbol: "drop.fill", text: "Precip \(precip)%")
+                }
+            }
+            if let error {
                 Text("Updated \(updatedTime(report.fetchedAt)) · retrying")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .help(error)
             }
         }
-        .fixedSize()
+        .padding(14)
+        .frame(minWidth: 220, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
+        .fixedSize(horizontal: true, vertical: false)
     }
+}
 
-    private func detail(_ text: String) -> some View {
-        Text(text).font(.caption).foregroundStyle(.secondary)
+private struct DetailRow: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .frame(width: 16)
+            Text(text).monospacedDigit()
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
     }
+}
 
-    // ---------------- Right: upcoming days ----------------
+// ---------------- Right: upcoming days ----------------
 
-    private func upcoming(_ report: WeatherReport, _ days: [WeatherDay]) -> some View {
+private struct UpcomingPanel: View {
+    let report: WeatherReport
+    let days: [WeatherDay]
+
+    var body: some View {
         let tomorrow = report.current.date.flatMap(nextDate)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 12) {
+        let low = days.map(\.tempMin).min() ?? 0
+        let high = days.map(\.tempMax).max() ?? 0
+        VStack(alignment: .leading, spacing: 8) {
+            RegionTitle(text: "Next \(days.count) days")
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 10) {
                 ForEach(Array(days.enumerated()), id: \.element.date) { index, day in
-                    VStack(spacing: 4) {
+                    GridRow(alignment: .center) {
                         Text(index == 0 && day.date == tomorrow ? "Tomorrow" : dayTitle(day.date))
-                            .font(.caption2.weight(.semibold))
+                            .font(.callout.weight(.medium))
+                            .frame(width: 82, alignment: .leading)
                         Image(systemName: wmoSymbolName(day.weatherCode))
                             .symbolRenderingMode(.multicolor)
-                            .font(.system(size: 20))
-                        Text(day.description)
-                            .font(.caption)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                        Text(temperatureString(day.tempMax, report.temperatureUnit)).font(.caption.bold())
-                        Text(temperatureString(day.tempMin, report.temperatureUnit))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        if let precip = day.precipitationProbabilityMax {
-                            Text("precip \(precip)%").font(.caption2).foregroundStyle(.blue)
+                            .font(.system(size: 18))
+                            .frame(width: 26)
+                            .help(day.description)
+                        Group {
+                            if let precip = day.precipitationProbabilityMax {
+                                HStack(spacing: 2) {
+                                    Image(systemName: "drop.fill").font(.caption2)
+                                    Text("\(precip)%")
+                                }
+                            } else {
+                                Text("")
+                            }
                         }
+                        .font(.callout)
+                        .foregroundStyle(.blue)
+                        .frame(width: 52, alignment: .leading)
+                        Text(degrees(day.tempMin))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .frame(width: 48, alignment: .trailing)
+                        RangeBar(low: low, high: high, dayMin: day.tempMin, dayMax: day.tempMax)
+                            .frame(minWidth: 100, maxWidth: .infinity)
+                            .gridColumnAlignment(.leading)
+                        Text(degrees(day.tempMax))
+                            .font(.callout.weight(.semibold))
+                            .monospacedDigit()
+                            .frame(width: 48, alignment: .leading)
                     }
-                    .frame(width: 92)
                 }
             }
         }
+        .padding(.vertical, 14)
+    }
+}
+
+/// One day's `[min, max]` drawn on the shared axis of all shown days
+/// (docs/sdd.md §9 item 4), cool-to-warm gradient.
+private struct RangeBar: View {
+    let low: Double
+    let high: Double
+    let dayMin: Double
+    let dayMax: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let span = max(high - low, 0.1)
+            let start = (dayMin - low) / span * geo.size.width
+            let width = max((dayMax - dayMin) / span * geo.size.width, 6)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.15))
+                Capsule()
+                    .fill(LinearGradient(colors: [.cyan, .yellow, .orange], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: width)
+                    .offset(x: min(start, geo.size.width - width))
+            }
+        }
+        .frame(height: 6)
     }
 }
 
 // ---------------- Formatting helpers ----------------
 
-private func temperatureString(_ value: Double, _ unit: String) -> String {
-    let symbol = unit == "fahrenheit" ? "°F" : "°C"
-    return String(format: "%.1f%@", value, symbol)
+/// `10.6°C` — only the current temperature carries the unit.
+private func temperatureWithUnit(_ value: Double, _ unit: String) -> String {
+    degrees(value) + (unit == "fahrenheit" ? "F" : "C")
 }
 
-/// `6.0°` — the unit is already shown next to the current temperature.
-private func shortTemp(_ value: Double) -> String {
+/// `9.0°` — Open-Meteo temperatures have one decimal; keep it.
+private func degrees(_ value: Double) -> String {
     String(format: "%.1f°", value)
 }
 
-/// `Wind NW 4 (22 km/h)`; `Wind 4 (22 km/h)` without a direction; nil without a speed.
-private func windString(_ now: WeatherNow) -> String? {
+/// `SW 2 · 8 km/h`; `2 · 8 km/h` without a direction; nil without a speed.
+private func windText(_ now: WeatherNow) -> String? {
     guard let speed = now.windSpeed else { return nil }
-    let kmh = Int(speed.rounded())
-    let level = windBeaufort(speed)
-    if let direction = now.windDirection {
-        return "Wind \(windCompass(direction)) \(level) (\(kmh) km/h)"
-    }
-    return "Wind \(level) (\(kmh) km/h)"
+    let tail = "\(windBeaufort(speed)) · \(Int(speed.rounded())) km/h"
+    guard let direction = now.windDirection else { return tail }
+    return "\(windCompass(direction)) \(tail)"
 }
 
 /// Dates in the report are calendar dates (`YYYY-MM-DD`), not instants, so
@@ -140,25 +229,19 @@ private let utcCalendar: Calendar = {
     return c
 }()
 
-private let isoDateFormatter: DateFormatter = {
+private func utcFormatter(_ format: String) -> DateFormatter {
     let f = DateFormatter()
     f.calendar = utcCalendar
     f.timeZone = utcCalendar.timeZone
     f.locale = Locale(identifier: "en_US_POSIX")
-    f.dateFormat = "yyyy-MM-dd"
+    f.dateFormat = format
     return f
-}()
+}
 
-private let dayTitleFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.calendar = utcCalendar
-    f.timeZone = utcCalendar.timeZone
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.dateFormat = "EEE MM/dd"
-    return f
-}()
+private let isoDateFormatter = utcFormatter("yyyy-MM-dd")
+private let dayTitleFormatter = utcFormatter("EEE MM/dd")
 
-/// `2024-12-06` → `Fri 12/06`.
+/// `2026-12-06` → `Sun 12/06`.
 private func dayTitle(_ date: String) -> String {
     isoDateFormatter.date(from: date).map(dayTitleFormatter.string(from:)) ?? date
 }

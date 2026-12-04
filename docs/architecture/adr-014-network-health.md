@@ -118,6 +118,10 @@ Wi-Fi 网卡 `en0` 的网关 `192.168.207.254` ping 5 包 0% 丢包但 RTT 8～5
   - **task-spec 加 M10**：规格 + 向量 → macOS 实现 → Linux 待跟进。
   - `config.example.toml` 加 `[network]`；`GLOSSARY.md` 加术语；`Info.plist` 加定位用途说明。
 
+## 修订（2026-12-04）
+
+标签集合扩为 `[ Dashboard | Network | Repos ]`，Repos 移出 Dashboard，见 [ADR-016](adr-016-repos-tab.md)。本 ADR 关于 `Network` 页的决定不变。
+
 ## Revisit Trigger
 
 - 想测"热点本身"与"经隧道"的差异 → 重新评估方案三的"两者都测"。

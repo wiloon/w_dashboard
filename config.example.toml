@@ -27,9 +27,12 @@ enabled = true
 # Optional: explicit chezmoi source dir; defaults to `chezmoi source-path`.
 # source_path = "~/.local/share/chezmoi"
 
+# The first clock is the primary one: larger, with the full date.
 [[clocks]]
 label = "Beijing"
 tz = "Asia/Shanghai"
+# Optional: show the Chinese lunar date under the primary clock.
+lunar = true
 
 [[clocks]]
 label = "New York"

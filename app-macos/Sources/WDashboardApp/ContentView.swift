@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// Top-level tabs (docs/sdd.md §9, ADR-014).
+/// Top-level tabs (docs/sdd.md §9, ADR-014, ADR-016).
 enum MainTab: Hashable {
     case dashboard
     case network
+    case repos
 }
 
 struct ContentView: View {
@@ -11,21 +12,23 @@ struct ContentView: View {
     @State private var showManageRepos = false
     @State private var tab: MainTab = .dashboard
 
+    private var reposNeedingAttention: Int { appState.reposNeedingAttention }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("w_dashboard")
-                    .font(.system(size: 22, weight: .heavy))
                 Spacer()
-                if appState.config.network.enabled {
-                    Picker("", selection: $tab) {
-                        Text("Dashboard").tag(MainTab.dashboard)
+                Picker("", selection: $tab) {
+                    Text("Dashboard").tag(MainTab.dashboard)
+                    if appState.config.network.enabled {
                         Text("Network").tag(MainTab.network)
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
+                    Text(reposNeedingAttention > 0 ? "Repos (\(reposNeedingAttention))" : "Repos")
+                        .tag(MainTab.repos)
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
                 Spacer()
             }
 
@@ -35,20 +38,24 @@ struct ContentView: View {
                     .foregroundStyle(.red)
             }
 
-            if tab == .network && appState.config.network.enabled {
+            switch tab {
+            case .network where appState.config.network.enabled:
                 NetworkView()
-            } else {
+            case .repos:
+                ScrollView {
+                    RepoListView(showManageRepos: $showManageRepos)
+                }
+            default:
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         NowPanelView()
-                        RepoListView(showManageRepos: $showManageRepos)
                         WeatherView()
                     }
                 }
             }
         }
         .padding(16)
-        .frame(minWidth: 760, idealWidth: 920, minHeight: 560, idealHeight: 680)
+        .frame(minWidth: 760, idealWidth: 920, minHeight: 480, idealHeight: 560)
         .sheet(isPresented: $showManageRepos) {
             ManageReposView()
                 .environmentObject(appState)

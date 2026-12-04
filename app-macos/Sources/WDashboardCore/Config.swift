@@ -29,10 +29,14 @@ public struct RepoConfig: Equatable, Sendable {
 public struct ClockConfig: Equatable, Sendable {
     public var label: String
     public var tz: String
+    /// Show the Chinese lunar date under this clock when it is the primary
+    /// (first) one (docs/sdd.md §5.5, §9.3).
+    public var lunar: Bool
 
-    public init(label: String, tz: String) {
+    public init(label: String, tz: String, lunar: Bool = false) {
         self.label = label
         self.tz = tz
+        self.lunar = lunar
     }
 }
 
@@ -202,7 +206,7 @@ public struct Config: Equatable, Sendable {
 
 public func defaultClocks() -> [ClockConfig] {
     [
-        ClockConfig(label: "Beijing", tz: "Asia/Shanghai"),
+        ClockConfig(label: "Beijing", tz: "Asia/Shanghai", lunar: true),
         ClockConfig(label: "New York", tz: "America/New_York"),
     ]
 }
@@ -336,7 +340,7 @@ public func loadConfig(path: String? = nil) throws -> Config {
             guard TimeZone(identifier: tz) != nil else {
                 throw ConfigError.parse("clocks: invalid IANA tz id \"\(tz)\" for label \"\(label)\"")
             }
-            parsed.append(ClockConfig(label: label, tz: tz))
+            parsed.append(ClockConfig(label: label, tz: tz, lunar: raw["lunar"]?.boolValue ?? false))
         }
         clocks = parsed
     }
