@@ -140,6 +140,7 @@ extension AppState {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             guard !Task.isCancelled else { return }
             self?.requestProbe()
+            self?.weatherNetworkChanged()
         }
     }
 

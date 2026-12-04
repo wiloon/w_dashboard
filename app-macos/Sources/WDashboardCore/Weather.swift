@@ -78,6 +78,38 @@ public func wmoSymbolName(_ code: Int) -> String {
     }
 }
 
+// ---------------- Derived pure functions (docs/sdd.md §7.4.1) ----------------
+
+/// Lower bounds (km/h, `>=`) of Beaufort levels 1…12: the WMO / GB/T 28591 m/s
+/// bounds × 3.6, written as literals so every platform compares the same doubles.
+private let beaufortLowerBoundsKmh: [Double] = [
+    1.08, 5.76, 12.24, 19.8, 28.8, 38.88, 50.04, 61.92, 74.88, 88.2, 102.6, 117.72,
+]
+
+/// Beaufort level 0–12 for a wind speed in km/h. Covered by docs/test-vectors/wind/beaufort.json.
+public func windBeaufort(_ speedKmh: Double) -> Int {
+    beaufortLowerBoundsKmh.filter { speedKmh >= $0 }.count
+}
+
+private let compassPoints = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+/// 8-point compass abbreviation for a meteorological wind direction (where it
+/// blows from). Covered by docs/test-vectors/wind/compass.json.
+public func windCompass(_ directionDeg: Int) -> String {
+    let d = Double(((directionDeg % 360) + 360) % 360)
+    let index = Int(((d + 22.5) / 45).rounded(.down)) % 8
+    return compassPoints[index]
+}
+
+/// Split the daily forecast into today and the days after it (docs/sdd.md
+/// §7.4.1). Covered by the `expected_split` of docs/test-vectors/weather-json/.
+public func splitDays(_ report: WeatherReport) -> (today: WeatherDay?, upcoming: [WeatherDay]) {
+    guard let date = report.current.date else {
+        return (report.daily.first, Array(report.daily.dropFirst()))
+    }
+    return (report.daily.first { $0.date == date }, report.daily.filter { $0.date > date })
+}
+
 private func asDouble(_ v: Any?) -> Double? {
     (v as? NSNumber)?.doubleValue
 }
@@ -110,7 +142,16 @@ public func parseForecastJSON(_ json: Any, locationLabel: String, temperatureUni
     guard let weatherCode = asInt(currentObj["weather_code"]) else {
         throw WeatherError.parse("missing `current.weather_code`")
     }
-    let current = WeatherNow(temperature: temperature, weatherCode: weatherCode, description: wmoDescription(weatherCode))
+    let currentDate = (currentObj["time"] as? String).flatMap { $0.count >= 10 ? String($0.prefix(10)) : nil }
+    let current = WeatherNow(
+        temperature: temperature,
+        weatherCode: weatherCode,
+        description: wmoDescription(weatherCode),
+        date: currentDate,
+        apparentTemperature: asDouble(currentObj["apparent_temperature"]),
+        windSpeed: asDouble(currentObj["wind_speed_10m"]),
+        windDirection: asInt(currentObj["wind_direction_10m"])
+    )
 
     var daily: [WeatherDay] = []
     if let dailyObj = root["daily"] as? [String: Any] {
@@ -151,11 +192,38 @@ public func parseForecastJSON(_ json: Any, locationLabel: String, temperatureUni
     )
 }
 
+/// Transient transport failures worth an immediate retry: a TLS handshake or
+/// connection torn down while the network (Wi-Fi / VPN / proxy TUN) is
+/// settling after wake or a switch (docs/sdd.md §7.4 step 5). Timeouts are
+/// not retried here, so one attempt never exceeds the configured budget.
+private let retryableURLErrors: Set<URLError.Code> = [
+    .secureConnectionFailed, .networkConnectionLost, .cannotConnectToHost,
+    .notConnectedToInternet, .dnsLookupFailed, .cannotFindHost,
+]
+
+/// Delays before attempts 2 and 3 (docs/sdd.md §7.4 step 5).
+private let retryDelays: [TimeInterval] = [1, 3]
+
 private func httpGetJSON(url: URL, timeout: TimeInterval) throws -> Any {
+    var attempt = 0
+    while true {
+        do {
+            return try httpGetJSONOnce(url: url, timeout: timeout)
+        } catch let error as URLError where retryableURLErrors.contains(error.code) && attempt < retryDelays.count {
+            Thread.sleep(forTimeInterval: retryDelays[attempt])
+            attempt += 1
+        } catch let error as URLError {
+            throw WeatherError.network(error.localizedDescription)
+        }
+    }
+}
+
+private func httpGetJSONOnce(url: URL, timeout: TimeInterval) throws -> Any {
     let config = URLSessionConfiguration.ephemeral
     config.timeoutIntervalForRequest = timeout
     config.timeoutIntervalForResource = timeout
     let session = URLSession(configuration: config)
+    defer { session.finishTasksAndInvalidate() }
 
     let semaphore = DispatchSemaphore(value: 0)
     var resultData: Data?
@@ -169,7 +237,7 @@ private func httpGetJSON(url: URL, timeout: TimeInterval) throws -> Any {
     semaphore.wait()
 
     if let resultError {
-        throw WeatherError.network(resultError.localizedDescription)
+        throw (resultError as? URLError) ?? URLError(.unknown, userInfo: [NSLocalizedDescriptionKey: resultError.localizedDescription])
     }
     guard let data = resultData else {
         throw WeatherError.network("empty response")
@@ -181,8 +249,30 @@ private func httpGetJSON(url: URL, timeout: TimeInterval) throws -> Any {
     }
 }
 
+/// In-memory geocoding cache (docs/sdd.md §7.4 step 1): a place name's
+/// coordinates never change, so only the first refresh pays for the lookup.
+private let geocodeCache = GeocodeCache()
+
+private final class GeocodeCache: @unchecked Sendable {
+    private let lock = NSLock()
+    private var entries: [String: (Double, Double)] = [:]
+
+    func get(_ key: String) -> (Double, Double)? {
+        lock.lock(); defer { lock.unlock() }
+        return entries[key]
+    }
+
+    func set(_ key: String, _ value: (Double, Double)) {
+        lock.lock(); defer { lock.unlock() }
+        entries[key] = value
+    }
+}
+
 /// Resolve a location name to (latitude, longitude) via Open-Meteo geocoding.
 private func geocode(location: String, timeout: TimeInterval) throws -> (Double, Double) {
+    if let cached = geocodeCache.get(location) {
+        return cached
+    }
     var components = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
     components.queryItems = [
         URLQueryItem(name: "name", value: location),
@@ -204,6 +294,7 @@ private func geocode(location: String, timeout: TimeInterval) throws -> (Double,
     guard let lon = asDouble(first["longitude"]) else {
         throw WeatherError.parse("geocoding result missing longitude")
     }
+    geocodeCache.set(location, (lat, lon))
     return (lat, lon)
 }
 
@@ -230,10 +321,13 @@ public func fetchWeather(config: WeatherConfig, timeout: TimeInterval) throws ->
     components.queryItems = [
         URLQueryItem(name: "latitude", value: String(latitude)),
         URLQueryItem(name: "longitude", value: String(longitude)),
-        URLQueryItem(name: "current", value: "temperature_2m,weather_code"),
+        URLQueryItem(name: "current", value: "temperature_2m,weather_code,apparent_temperature,wind_speed_10m,wind_direction_10m"),
         URLQueryItem(name: "daily", value: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
-        URLQueryItem(name: "forecast_days", value: String(config.forecastDays)),
+        // One extra day: today, shown on the left; the right still gets
+        // `forecast_days` upcoming days (docs/sdd.md §7.4 step 2).
+        URLQueryItem(name: "forecast_days", value: String(min(config.forecastDays + 1, 16))),
         URLQueryItem(name: "temperature_unit", value: config.temperatureUnit),
+        URLQueryItem(name: "wind_speed_unit", value: "kmh"),
         URLQueryItem(name: "timezone", value: "auto"),
     ]
     guard let url = components.url else {

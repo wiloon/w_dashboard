@@ -1,0 +1,135 @@
+{
+  "location_label": "Dalian",
+  "temperature_unit": "celsius",
+  "fetched_at": 1733292000,
+  "input": {
+    "latitude": 38.91,
+    "longitude": 121.6,
+    "current": {
+      "time": "2024-12-04T14:00",
+      "temperature_2m": 3.2,
+      "weather_code": 0,
+      "apparent_temperature": -1.5,
+      "wind_speed_10m": 22.3,
+      "wind_direction_10m": 315
+    },
+    "daily": {
+      "time": [
+        "2024-12-04",
+        "2024-12-05",
+        "2024-12-06",
+        "2024-12-07",
+        "2024-12-08",
+        "2024-12-09"
+      ],
+      "weather_code": [
+        0,
+        3,
+        61,
+        71,
+        2,
+        1
+      ],
+      "temperature_2m_max": [
+        6.0,
+        4.5,
+        2.1,
+        -1.0,
+        3.3,
+        5.0
+      ],
+      "temperature_2m_min": [
+        -4.0,
+        -2.5,
+        0.1,
+        -6.2,
+        -3.0,
+        -1.1
+      ],
+      "precipitation_probability_max": [
+        10,
+        20,
+        80,
+        60,
+        5,
+        0
+      ]
+    }
+  },
+  "expected": {
+    "location_label": "Dalian",
+    "latitude": 38.91,
+    "longitude": 121.6,
+    "fetched_at": 1733292000,
+    "temperature_unit": "celsius",
+    "current": {
+      "temperature": 3.2,
+      "weather_code": 0,
+      "description": "Clear sky",
+      "date": "2024-12-04",
+      "apparent_temperature": -1.5,
+      "wind_speed": 22.3,
+      "wind_direction": 315
+    },
+    "daily": [
+      {
+        "date": "2024-12-04",
+        "temp_max": 6.0,
+        "temp_min": -4.0,
+        "weather_code": 0,
+        "description": "Clear sky",
+        "precipitation_probability_max": 10
+      },
+      {
+        "date": "2024-12-05",
+        "temp_max": 4.5,
+        "temp_min": -2.5,
+        "weather_code": 3,
+        "description": "Overcast",
+        "precipitation_probability_max": 20
+      },
+      {
+        "date": "2024-12-06",
+        "temp_max": 2.1,
+        "temp_min": 0.1,
+        "weather_code": 61,
+        "description": "Slight rain",
+        "precipitation_probability_max": 80
+      },
+      {
+        "date": "2024-12-07",
+        "temp_max": -1.0,
+        "temp_min": -6.2,
+        "weather_code": 71,
+        "description": "Slight snow fall",
+        "precipitation_probability_max": 60
+      },
+      {
+        "date": "2024-12-08",
+        "temp_max": 3.3,
+        "temp_min": -3.0,
+        "weather_code": 2,
+        "description": "Partly cloudy",
+        "precipitation_probability_max": 5
+      },
+      {
+        "date": "2024-12-09",
+        "temp_max": 5.0,
+        "temp_min": -1.1,
+        "weather_code": 1,
+        "description": "Mainly clear",
+        "precipitation_probability_max": 0
+      }
+    ]
+  },
+  "expected_split": {
+    "today": "2024-12-04",
+    "upcoming": [
+      "2024-12-05",
+      "2024-12-06",
+      "2024-12-07",
+      "2024-12-08",
+      "2024-12-09"
+    ]
+  }
+}

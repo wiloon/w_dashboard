@@ -11,11 +11,25 @@
       "weather_code": 1
     },
     "daily": {
-      "time": ["2024-01-01", "2024-01-02"],
-      "weather_code": [3, 61],
-      "temperature_2m_max": [45.0, 42.0],
-      "temperature_2m_min": [30.0],
-      "precipitation_probability_max": [10, 40]
+      "time": [
+        "2024-01-01",
+        "2024-01-02"
+      ],
+      "weather_code": [
+        3,
+        61
+      ],
+      "temperature_2m_max": [
+        45.0,
+        42.0
+      ],
+      "temperature_2m_min": [
+        30.0
+      ],
+      "precipitation_probability_max": [
+        10,
+        40
+      ]
     }
   },
   "expected": {
@@ -24,9 +38,28 @@
     "longitude": 116.4,
     "fetched_at": 1700000000,
     "temperature_unit": "fahrenheit",
-    "current": { "temperature": 41.0, "weather_code": 1, "description": "Mainly clear" },
+    "current": {
+      "temperature": 41.0,
+      "weather_code": 1,
+      "description": "Mainly clear",
+      "date": "2024-01-01",
+      "apparent_temperature": null,
+      "wind_speed": null,
+      "wind_direction": null
+    },
     "daily": [
-      { "date": "2024-01-01", "temp_max": 45.0, "temp_min": 30.0, "weather_code": 3, "description": "Overcast", "precipitation_probability_max": 10 }
+      {
+        "date": "2024-01-01",
+        "temp_max": 45.0,
+        "temp_min": 30.0,
+        "weather_code": 3,
+        "description": "Overcast",
+        "precipitation_probability_max": 10
+      }
     ]
+  },
+  "expected_split": {
+    "today": "2024-01-01",
+    "upcoming": []
   }
 }

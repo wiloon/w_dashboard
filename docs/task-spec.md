@@ -26,6 +26,7 @@
 | M10 | 网络健康：延迟 / 丢包 / 抖动 / Captive / Wi-Fi 信息 + 手动测速（macOS 先落地，Linux 待跟进） | M3 |
 | M11 | app-windows（C# + .NET 10 + WinUI）：对齐 macOS 当前功能的完整实现 | M1, M5–M10 的规格 |
 | M12 | 番茄钟提醒加强：再提醒 + 休息结束响铃 + macOS 胶囊式菜单栏提醒 / Dock 角标（macOS 先落地，Linux / Windows 待跟进） | M8 |
+| M13 | Dashboard 打磨：天气重试、今日概况（最高/最低、体感、风）与未来 N 天、出错降级文案、主时钟放大、番茄钟主按钮放大（macOS 先落地，Linux / Windows 待跟进） | M3, M9 |
 
 > **M2、M3、M11 可并行**（都只依赖 M1 与对应规格）。各端各自独立实现全部逻辑与 UI，互不依赖。
 
@@ -350,6 +351,20 @@
   - `swift test` 全过，番茄钟向量零改动。
 
 ---
+
+## M13 — Dashboard 打磨：天气 / 主时钟 / 番茄钟主按钮
+
+> 依据 SDD §5.4、§7.4（步骤 2、5、6，§7.4.1）、§8「天气失败重试」、§9 第 1、4 项、§10.2 第 6a 项。
+
+- **T13.1** 规格先行：上述 SDD 各节；`docs/test-vectors/wind/`（`beaufort.json` / `compass.json`）；`weather-json/` 新增 `wind-and-today.json`、`today-dropped.json`、`no-current-time.json`，并给已有用例补 `expected_split`。已有向量的 `expected` 只**增加**字段，Linux / Windows 的现有测试不受影响。
+- **T13.2** app-macos（✅ 本次交付）：
+  - `Weather.swift`：请求内重试（1s / 3s，超时不重试）、geocoding 缓存、新的 `current` 字段与 `forecast_days + 1`；`windBeaufort` / `windCompass` / `splitDays` 纯函数 + 向量测试。
+  - `AppState.swift`：天气失败按 60s 起的退避重试（封顶 `refresh_interval_secs`），网络路径变化且当前有错误时立即重采。
+  - `WeatherView.swift`：左侧今日概况、右侧未来 N 天、出错降级文案。
+  - `ClocksView.swift`：第一项时钟放大；`PomodoroPanelView.swift`：主按钮 `controlSize(.large)`，最小宽 120pt。
+- **T13.3** app-linux：**待跟进**。
+- **T13.4** app-windows：**待跟进**。
+- **验收**（macOS）：`swift test` 跑通 `wind/` 与 `weather-json/`（含 `expected_split`）；断网或切换 VPN 后天气在 1 分钟内自行恢复，期间只显示 `Updated HH:mm · retrying`；右侧不含今天且满 `forecast_days` 天。
 
 ## 验收基线（贯穿所有里程碑）
 

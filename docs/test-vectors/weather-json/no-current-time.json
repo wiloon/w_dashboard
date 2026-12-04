@@ -1,0 +1,75 @@
+{
+  "location_label": "Beijing",
+  "temperature_unit": "celsius",
+  "fetched_at": 1700000000,
+  "input": {
+    "latitude": 39.9,
+    "longitude": 116.4,
+    "current": {
+      "temperature_2m": 5.2,
+      "weather_code": 0
+    },
+    "daily": {
+      "time": [
+        "2024-01-01",
+        "2024-01-02"
+      ],
+      "weather_code": [
+        0,
+        3
+      ],
+      "temperature_2m_max": [
+        7.1,
+        6.0
+      ],
+      "temperature_2m_min": [
+        -1.2,
+        0.3
+      ],
+      "precipitation_probability_max": [
+        10,
+        40
+      ]
+    }
+  },
+  "expected": {
+    "location_label": "Beijing",
+    "latitude": 39.9,
+    "longitude": 116.4,
+    "fetched_at": 1700000000,
+    "temperature_unit": "celsius",
+    "current": {
+      "temperature": 5.2,
+      "weather_code": 0,
+      "description": "Clear sky",
+      "date": null,
+      "apparent_temperature": null,
+      "wind_speed": null,
+      "wind_direction": null
+    },
+    "daily": [
+      {
+        "date": "2024-01-01",
+        "temp_max": 7.1,
+        "temp_min": -1.2,
+        "weather_code": 0,
+        "description": "Clear sky",
+        "precipitation_probability_max": 10
+      },
+      {
+        "date": "2024-01-02",
+        "temp_max": 6.0,
+        "temp_min": 0.3,
+        "weather_code": 3,
+        "description": "Overcast",
+        "precipitation_probability_max": 40
+      }
+    ]
+  },
+  "expected_split": {
+    "today": "2024-01-01",
+    "upcoming": [
+      "2024-01-02"
+    ]
+  }
+}

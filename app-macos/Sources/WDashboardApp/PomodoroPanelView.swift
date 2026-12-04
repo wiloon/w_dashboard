@@ -23,10 +23,19 @@ struct PomodoroPanelView: View {
                     // One toggle button that walks the cycle Focus → Break → Focus…
                     // (ADR-012 「Next」). Its label always names the *next* click, and
                     // in a `*Ended` phase that same click also acknowledges the alert.
-                    Button(primaryLabel) { appState.pomodoroEvent(primaryEvent) }
-                        .buttonStyle(.borderedProminent)
-                        .tint(view.alerting ? accent : .accentColor)
+                    // The primary toggle is the most-clicked control in the app,
+                    // so it gets a large, wide hit target (docs/sdd.md §9);
+                    // `Stop` stays secondary.
+                    Button { appState.pomodoroEvent(primaryEvent) } label: {
+                        Text(primaryLabel)
+                            .font(.system(.body, weight: .semibold))
+                            .frame(minWidth: 120)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .tint(view.alerting ? accent : .accentColor)
                     Button("Stop") { appState.pomodoroEvent(.stop) }
+                        .controlSize(.large)
                         .disabled(view.phase == .idle)
                 }
             }

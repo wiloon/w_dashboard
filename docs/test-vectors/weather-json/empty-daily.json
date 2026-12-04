@@ -24,7 +24,19 @@
     "longitude": 116.4,
     "fetched_at": 1700000000,
     "temperature_unit": "celsius",
-    "current": { "temperature": 5.2, "weather_code": 0, "description": "Clear sky" },
+    "current": {
+      "temperature": 5.2,
+      "weather_code": 0,
+      "description": "Clear sky",
+      "date": "2024-01-01",
+      "apparent_temperature": null,
+      "wind_speed": null,
+      "wind_direction": null
+    },
     "daily": []
+  },
+  "expected_split": {
+    "today": null,
+    "upcoming": []
   }
 }

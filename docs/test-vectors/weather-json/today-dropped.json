@@ -1,0 +1,85 @@
+{
+  "location_label": "Dalian",
+  "temperature_unit": "celsius",
+  "fetched_at": 1733292000,
+  "input": {
+    "latitude": 38.91,
+    "longitude": 121.6,
+    "current": {
+      "time": "2024-12-04T14:00",
+      "temperature_2m": 3.2,
+      "weather_code": 3,
+      "apparent_temperature": null,
+      "wind_speed_10m": 9.0,
+      "wind_direction_10m": null
+    },
+    "daily": {
+      "time": [
+        "2024-12-04",
+        "2024-12-05",
+        "2024-12-06"
+      ],
+      "weather_code": [
+        0,
+        3,
+        61
+      ],
+      "temperature_2m_max": [
+        null,
+        4.5,
+        2.1
+      ],
+      "temperature_2m_min": [
+        -4.0,
+        -2.5,
+        0.1
+      ],
+      "precipitation_probability_max": [
+        10,
+        20,
+        80
+      ]
+    }
+  },
+  "expected": {
+    "location_label": "Dalian",
+    "latitude": 38.91,
+    "longitude": 121.6,
+    "fetched_at": 1733292000,
+    "temperature_unit": "celsius",
+    "current": {
+      "temperature": 3.2,
+      "weather_code": 3,
+      "description": "Overcast",
+      "date": "2024-12-04",
+      "apparent_temperature": null,
+      "wind_speed": 9.0,
+      "wind_direction": null
+    },
+    "daily": [
+      {
+        "date": "2024-12-05",
+        "temp_max": 4.5,
+        "temp_min": -2.5,
+        "weather_code": 3,
+        "description": "Overcast",
+        "precipitation_probability_max": 20
+      },
+      {
+        "date": "2024-12-06",
+        "temp_max": 2.1,
+        "temp_min": 0.1,
+        "weather_code": 61,
+        "description": "Slight rain",
+        "precipitation_probability_max": 80
+      }
+    ]
+  },
+  "expected_split": {
+    "today": null,
+    "upcoming": [
+      "2024-12-05",
+      "2024-12-06"
+    ]
+  }
+}

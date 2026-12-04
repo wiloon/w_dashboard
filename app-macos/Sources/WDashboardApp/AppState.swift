@@ -87,6 +87,11 @@ final class AppState: ObservableObject {
     private var started = false
     private var clockTimerTask: Task<Void, Never>?
     private var autoRefreshTask: Task<Void, Never>?
+    private var weatherRetryTask: Task<Void, Never>?
+    /// Bumped on every weather fetch so a slow, stale one cannot overwrite a newer result.
+    private var weatherToken = 0
+    /// Consecutive weather failures, driving the retry backoff.
+    private var weatherFailures = 0
     /// Bumped on every refresh; results carrying an older token are dropped so
     /// a slow run cannot overwrite a newer one.
     private var refreshToken = 0
@@ -287,21 +292,57 @@ final class AppState: ObservableObject {
             }
         }
 
-        if let weatherConfig = config.weather {
-            Task.detached(priority: .userInitiated) {
-                do {
-                    let report = try fetchWeather(config: weatherConfig, timeout: timeout)
-                    await MainActor.run { [weak self] in
-                        self?.weatherReport = report
-                        self?.weatherError = nil
-                    }
-                } catch {
-                    await MainActor.run { [weak self] in
-                        self?.weatherError = "\(error)"
-                    }
+        refreshWeather()
+    }
+
+    // ---------------- Weather (docs/sdd.md §7.4, §8) ----------------
+
+    /// Fetch weather in the background. On failure, retry on a short backoff
+    /// (60s, 120s, 240s… capped at `refresh_interval_secs`) instead of
+    /// leaving the error up until the next full refresh (§8 "天气失败重试").
+    /// Any newer call supersedes a pending retry.
+    func refreshWeather() {
+        weatherRetryTask?.cancel()
+        weatherRetryTask = nil
+        guard let weatherConfig = config.weather else { return }
+        let timeout = TimeInterval(config.commandTimeoutSecs)
+        weatherToken &+= 1
+        let token = weatherToken
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let result = Result { try fetchWeather(config: weatherConfig, timeout: timeout) }
+            await MainActor.run { [weak self] in
+                guard let self, token == self.weatherToken else { return }
+                switch result {
+                case .success(let report):
+                    self.weatherReport = report
+                    self.weatherError = nil
+                    self.weatherFailures = 0
+                case .failure(let error):
+                    self.weatherError = "\(error)"
+                    self.weatherFailures += 1
+                    self.scheduleWeatherRetry()
                 }
             }
         }
+    }
+
+    private func scheduleWeatherRetry() {
+        let exponent = min(weatherFailures - 1, 6)
+        var delay = 60 * (1 << exponent)
+        let interval = config.refreshIntervalSecs
+        if interval > 0 { delay = min(delay, Int(interval)) }
+        weatherRetryTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000_000)
+            guard !Task.isCancelled else { return }
+            self?.refreshWeather()
+        }
+    }
+
+    /// The network changed (§12.8 path monitor): a weather fetch that failed
+    /// while it was settling is worth retrying right away.
+    func weatherNetworkChanged() {
+        guard weatherError != nil else { return }
+        refreshWeather()
     }
 
     /// Apply one repo's freshly collected status. Ignores results from a

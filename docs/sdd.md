@@ -118,7 +118,7 @@ location = "Beijing"
 # longitude = 116.4074
 # 温度单位: "celsius" | "fahrenheit"
 temperature_unit = "celsius"
-# 预报天数
+# 预报天数：右侧"未来 N 天"显示的天数，不含今天（请求时向 API 要 forecast_days + 1 天，见 §7.4）
 forecast_days = 5
 
 [pomodoro]
@@ -284,6 +284,12 @@ port = 443
 | `temperature` | float | 当前温度 |
 | `weather_code` | int | WMO code |
 | `description` | string | 由 code 映射的文案 |
+| `date` | `string?` | 当前观测所在的本地日期 `YYYY-MM-DD`，取 `current.time` 的前 10 个字符（`timezone=auto` 时即该地点的"今天"）；缺失则 `null` |
+| `apparent_temperature` | `float?` | 体感温度（单位同 `temperature_unit`）；缺失则 `null` |
+| `wind_speed` | `float?` | 10 米风速，**恒为 km/h**（与温度单位无关）；缺失则 `null` |
+| `wind_direction` | `int?` | 10 米风向，气象角度（风的**来向**，0/360 = 北，90 = 东）；缺失则 `null` |
+
+> `date` / `apparent_temperature` / `wind_*` 均可空：缺失只让对应的 UI 行不显示，**不**让整份报告失败（与 `temperature` / `weather_code` 必需不同）。风力等级与风向文字不入模型，由 §7.4 的纯函数在 UI 层派生。
 
 | WeatherDay 字段 | 类型 | 说明 |
 |------|------|------|
@@ -539,9 +545,32 @@ porcelain v2 计数规则（精确）：
 ### 7.4 天气采集
 
 1. 若配置为地点名，先调 geocoding API 解析经纬度（可内存缓存）。
-2. 调 `forecast` API 取 `current` + `daily`，按 `temperature_unit` / `forecast_days` 组装 `WeatherReport`。
+2. 调 `forecast` API 取 `current` + `daily`，组装 `WeatherReport`。请求参数：
+   - `current=temperature_2m,weather_code,apparent_temperature,wind_speed_10m,wind_direction_10m`
+   - `daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max`
+   - `forecast_days = 配置 forecast_days + 1`（多要的一天是"今天"，供左侧显示今日最高/最低；右侧仍显示完整的 `forecast_days` 天。Open-Meteo 上限 16，故请求值取 `min(forecast_days + 1, 16)`）
+   - `temperature_unit = 配置值`，`wind_speed_unit=kmh`（固定），`timezone=auto`
 3. WMO weather code → 文案映射表（各端共享同一映射，见 §10）。
 4. 网络/解析失败 → `Network`/`Parse` 错误，被 `collect_snapshot` 收敛到 `weather_error`。
+5. **请求内重试**：单个 HTTP 请求（geocoding / forecast）遇到**瞬时传输错误**——TLS 握手失败、连接中断、无法连接主机、DNS 失败、暂时无网络——立即重试，最多再试 2 次，间隔 1s、3s。**超时不重试**（避免单次采集超出超时预算）；HTTP/解析错误不重试。动机：唤醒或切换网络（Wi-Fi / VPN / 代理 TUN）后的几秒内，TLS 握手常偶发失败（macOS 文案 `A TLS error caused the secure connection to fail.`），一次失败不应让天气挂红到下次定时刷新。
+6. geocoding 结果按地点名做**进程内缓存**（地点的经纬度不变），只有首次刷新付出这次请求。
+
+#### 7.4.1 天气派生纯函数（UI 层调用，由 `wind/`、`weather-json/` 向量锁定）
+
+**`wind_beaufort(speed_kmh: float) -> int`**（蒲福风级 0–12）：按 WMO / GB/T 28591 的 m/s 下限换算成 km/h（×3.6）后的**字面常量**比较，避免各端做除法产生浮点分歧：
+
+| 级 | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|----|---|---|---|---|---|---|---|---|---|---|----|----|----|
+| 下限 km/h（`>=`） | — | 1.08 | 5.76 | 12.24 | 19.8 | 28.8 | 38.88 | 50.04 | 61.92 | 74.88 | 88.2 | 102.6 | 117.72 |
+
+级数 = 满足 `speed_kmh >= 下限` 的下限个数（12 级封顶；负数视为 0 级）。
+
+**`wind_compass(direction_deg: int) -> string`**（8 方位，英文缩写）：先规范化 `d = ((direction_deg % 360) + 360) % 360`，再 `index = floor((d + 22.5) / 45) % 8`，取 `["N","NE","E","SE","S","SW","W","NW"][index]`。风向是整数度，故 `338…22` → `N`，`23…67` → `NE`，依此类推（`x.5` 的理论边界整数取不到）。这是风的**来向**（`NW` = 西北风）。
+
+**`split_days(report) -> (today: WeatherDay?, upcoming: WeatherDay[])`**：
+- `current.date` 非空：`today` = `daily` 中 `date == current.date` 的那一项（没有则 `null`，例如今天那项因缺字段被丢弃）；`upcoming` = `daily` 中 `date > current.date` 的项（`YYYY-MM-DD` 按字符串比较即按日期比较），保持原顺序。
+- `current.date` 为空：回退为 `today = daily` 第一项（若有），`upcoming` = 其余项。
+- UI 再把 `upcoming` 截到 `forecast_days` 项。截断属 UI 层，不进向量。
 
 ### 7.5 仓库同步操作（写，见 ADR-011）
 
@@ -587,6 +616,7 @@ porcelain v2 计数规则（精确）：
 - **手动刷新（整体）**：界面提供刷新按钮，重采全部仓库 + 天气。
 - **手动刷新（单行）**：每个仓库行提供一个小的刷新按钮，只重采该行——用户明确知道自己动过哪个仓库时，不必为一个仓库触发整屏刷新。语义见 §8.1 末尾的"定向单行采集"。
 - **后台定时**：按 `refresh_interval_secs` 周期触发（UI 计时器），`0` 则仅手动。
+- **天气失败重试**：天气采集失败（§7.4 步骤 5 的请求内重试也已用尽）后，不等下一个 `refresh_interval_secs` 周期，而按退避单独重采天气：60s、120s、240s……封顶为 `refresh_interval_secs`（为 `0` 时不封顶，上限 64 分钟）；任一次成功即清零退避。网络路径变化（§12.8 的路径监视，去抖后）且当前有 `weather_error` 时，立即重采一次天气。期间保留上次成功的报告，只附带错误文案（§9 第 4 项）。
 - **时钟**：UI 每秒/每分本地刷新，独立于快照采集。
 - **耗时隔离**：所有采集在后台线程/队列执行，避免阻塞 UI；展示"上次刷新时间"与各仓库 `last_fetch_at`，让用户识别数据新鲜度。
 - **增量更新**：仓库列表不等全部采集完再整体替换，而是**每采完一个仓库就更新那一行**，详见 §8.1。
@@ -630,12 +660,19 @@ porcelain v2 计数规则（精确）：
 `Dashboard`的**信息条目 5 项**（§1 概述 1–5），呈现为**四个视觉分区**，**从上到下**依次如下（顺序各端一致；布局细节可各端适配）：
 
 1. **当下（Now）**（置顶）：一张卡，左半**番茄钟**、右半**时钟**——都是"瞬时状态"（见 [ADR-013](architecture/adr-013-now-panel-merge.md)）。
-   - **番茄钟子区域**：phase 标签、剩余 `mm:ss`（`*Ended` 显示 `+mm:ss` 超时）、**环形进度环**（进度 = §11.2 的 `progress`，`mm:ss` / `+mm:ss` 居中，环色随 phase；`*Ended` 整环填满并变色）；两个按钮——一个**主切换按钮**（ADR-012 「Next」）+ `Stop`。主按钮的文案与它触发的事件都由 phase 决定：`Focus`/`FocusEnded` → `Start break`（发 `StartBreak`），其余 phase（`Idle`/`Break`/`BreakEnded`）→ `Start focus`（发 `StartFocus`）；在 `*Ended` phase 点它同时完成"确认"。`Stop` 在 `Idle` 时禁用。`pomodoro.enabled == false` 时番茄钟子区域隐藏，卡片退化为纯时钟。详见 §11。番茄钟放在最上面是因为它是唯一需要主动操作的部分，其余都是只读监视；`*Ended` 高亮边框与空闲提醒的琥珀提示**只作用于番茄钟子区域**，不波及右半时钟。
-   - **时钟子区域**：每个配置时区一列（label + 当前时间），实时更新。日期可省略或缩为小字 / hover 查看。
+   - **番茄钟子区域**：phase 标签、剩余 `mm:ss`（`*Ended` 显示 `+mm:ss` 超时）、**环形进度环**（进度 = §11.2 的 `progress`，`mm:ss` / `+mm:ss` 居中，环色随 phase；`*Ended` 整环填满并变色）；两个按钮——一个**主切换按钮**（ADR-012 「Next」）+ `Stop`。主切换按钮是全应用点击最频繁的控件，用**大号、加宽**的点击区域（macOS：`controlSize(.large)` + 最小宽 120pt），`Stop` 为次要按钮。主按钮的文案与它触发的事件都由 phase 决定：`Focus`/`FocusEnded` → `Start break`（发 `StartBreak`），其余 phase（`Idle`/`Break`/`BreakEnded`）→ `Start focus`（发 `StartFocus`）；在 `*Ended` phase 点它同时完成"确认"。`Stop` 在 `Idle` 时禁用。`pomodoro.enabled == false` 时番茄钟子区域隐藏，卡片退化为纯时钟。详见 §11。番茄钟放在最上面是因为它是唯一需要主动操作的部分，其余都是只读监视；`*Ended` 高亮边框与空闲提醒的琥珀提示**只作用于番茄钟子区域**，不波及右半时钟。
+   - **时钟子区域**：每个配置时区一列（label + 当前时间），实时更新。日期可省略或缩为小字 / hover 查看。**`[[clocks]]` 的第一项是主时钟**，时间用明显更大的字号显示（缺省配置即 `Beijing`）；其余时钟保持常规字号。不新增配置字段——想换主时钟就调整 `[[clocks]]` 的顺序。
    - **落地状态**：macOS 已按此合并（ADR-013），Windows 按此实现（ADR-015）；**Linux Slint 主窗口待跟进**——在跟进前可保留"番茄钟单行置顶 + 时钟单独卡"，只要信息顺序不变（§9 允许布局各端适配）。KDE plasmoid（`app-linux/plasmoid/`）是面板小组件、对应 macOS 菜单栏项，已把北京时钟 + phase 并在一起，不受本条影响。
 2. **Repos**：分区标题行有 `Manage…`（打开 §4.1 的 `Manage repos` 对话框）与整体 `Refresh` 按钮。列表/卡片，显示 name、branch、状态徽标（颜色区分 Clean/Dirty/NeedsPush/NeedsPull/Diverged/NoUpstream/Error），可展开看 ahead/behind 与文件计数；显示 `last_fetch_at`。每行按 §7.5 的 `allowed_actions` 显示 Pull / Push 按钮（Fetch 按钮仅在 `general.fetch_remote == false` 时显示，见 §7.5）：执行期间禁用并显示进行中文案，结束后自动重采该行并在 name 那一行**同行内**显示一行结果（成功绿 / 失败红，过长则省略号截断、hover 看全文），不另占纵向空间以免行高参差；结果在下次整体刷新时清除。每行还有一个小的**单行刷新图标按钮**（双箭头循环图标；刷新中转圈/半透明），只重采该行（见 §8、§8.1 的"定向单行采集"），任何状态下都可用（含 `Error` 行）。
 3. **chezmoi**：源仓库同步徽标 + 待应用差异列表；未启用则隐藏或灰显。
-4. **Weather**：当前天气 + 未来 N 日预报（图标来自 WMO code 映射）；失败显示降级文案与上次时间。
+4. **Weather**：左侧"今天"，右侧"未来 N 天"（按 §7.4.1 `split_days` 拆分，图标来自 WMO code 映射）。
+   - **左侧（今天）**：地点名；当前天气图标 + 当前温度（大字）+ 文案；旁边一列小字，**某项数据缺失就整行不显示**：
+     - `H 6.0°  L -4.0°`：今日最高 / 最低（来自 `today`）
+     - `Feels like -1.5°C`：体感温度
+     - `Wind NW 4 (22 km/h)`：风向（`wind_compass`）+ 风力等级（`wind_beaufort`）+ 风速（四舍五入到整数 km/h）；只有风速没有风向时写 `Wind 4 (22 km/h)`
+     - `Precip 10%`：今日最大降水概率
+   - **右侧（未来 N 天）**：只显示 `upcoming`，不含今天，最多 `forecast_days` 项。每项的日期标题：第一项若是今天的下一天写 `Tomorrow`，其余写 `Fri 12/05`（英文星期缩写 + `MM/dd`，按公历由 `date` 推出，与时区无关）。
+   - **出错**：有上次成功的报告时，保留该报告，在左侧底部用次要色小字显示 `Updated 14:05 · retrying`（`fetched_at` 的本机 `HH:mm`），完整错误文案放进 hover 提示，不再显示红字；从未成功过时，才用红字直接显示错误文案。
 
 颜色语义（各端一致）：绿=Clean、黄=NeedsPush/NeedsPull/Dirty、红=Diverged/Error、灰=NoUpstream/未配置/采集中（§8.1）；番茄钟 `FocusEnded` 用红、`BreakEnded` 用橙（§11.4）。
 
@@ -720,6 +757,7 @@ porcelain v2 计数规则（精确）：
 4. **chezmoi-status/**：`input` = `chezmoi status` 文本；`expected` = `ChezmoiEntry[]`。
 5. **weather-json/**：`input` = Open-Meteo `forecast` 返回 JSON（含正常、缺字段、空 daily 等用例）；`expected` = `WeatherReport`（含降级表现）。
 6. **wmo-codes**：weather_code → 文案 的完整映射表（各端共同引用，避免文案分叉）。
+6a. **wind/**：`beaufort.json` = `[{ "speed_kmh", "expected" }]`，覆盖每级下限恰好相等、下限之下一点、0、负数、超 12 级；`compass.json` = `[{ "direction_deg", "expected" }]`，覆盖 8 个方位中心、`22.5` 等边界、`0` / `360` / 负数 / 超 360（§7.4.1）。`weather-json/` 的用例另带可选 `expected_split = { today: date | null, upcoming: [date…] }`，锁定 `split_days`；`expected.current` 中的 `date` / `apparent_temperature` / `wind_speed` / `wind_direction` 为新增字段（缺失期望值即 `null`）。
 7. **pomodoro/**：`input` = `{ phase, phase_started_at, focus_secs, break_secs, now }`；`expected` = `PomodoroView`。须覆盖每个 phase、临界（`elapsed == duration`）、overtime、`Idle`。锁定 `pomodoro_view` 各端一致（§11.2）。
 8. **pomodoro-transition/**：`input` = `{ state, event, now }`；`expected` = 迁移后的 `PomodoroState`。须覆盖 §11.3 的每条迁移规则 + `Tick` 触发 `*Ended` 的临界 + `*Ended` 超时很久（数小时）`Tick` 仍不变（无自动收工）。锁定 `pomodoro_reduce` 各端一致。
 9. **ping-output/**：`input` = `{ "text": <ping 原始输出> }`；`expected` = `{ sent, rtts_ms }` 或 `{ "error": "Parse" }`。覆盖 macOS 与 Linux iputils 格式、部分丢包、全丢、`DUP!`、无统计行（§12.3）。**Windows 端不适用**：Windows 用 `Ping` API 直接取 RTT、不解析文本（ADR-015），因此不实现 `parse_ping`、不跑本类向量。

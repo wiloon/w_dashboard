@@ -77,11 +77,30 @@ public struct WeatherNow: Equatable, Sendable {
     public var temperature: Double
     public var weatherCode: Int
     public var description: String
+    /// Local date of the observation (`YYYY-MM-DD`, prefix of `current.time`).
+    public var date: String?
+    public var apparentTemperature: Double?
+    /// 10 m wind speed, always km/h.
+    public var windSpeed: Double?
+    /// 10 m wind direction in degrees (where the wind blows from).
+    public var windDirection: Int?
 
-    public init(temperature: Double, weatherCode: Int, description: String) {
+    public init(
+        temperature: Double,
+        weatherCode: Int,
+        description: String,
+        date: String? = nil,
+        apparentTemperature: Double? = nil,
+        windSpeed: Double? = nil,
+        windDirection: Int? = nil
+    ) {
         self.temperature = temperature
         self.weatherCode = weatherCode
         self.description = description
+        self.date = date
+        self.apparentTemperature = apparentTemperature
+        self.windSpeed = windSpeed
+        self.windDirection = windDirection
     }
 }
 

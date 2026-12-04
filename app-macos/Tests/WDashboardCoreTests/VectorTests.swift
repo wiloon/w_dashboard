@@ -206,6 +206,16 @@ final class VectorTests: XCTestCase {
                 XCTAssertEqual(report.current.temperature, expectedCurrent["temperature"] as? Double ?? .nan, "current.temperature mismatch in \(name)")
                 XCTAssertEqual(report.current.weatherCode, expectedCurrent["weather_code"] as? Int ?? Int.min, "current.weather_code mismatch in \(name)")
                 XCTAssertEqual(report.current.description, expectedCurrent["description"] as? String, "current.description mismatch in \(name)")
+                XCTAssertEqual(report.current.date, expectedCurrent["date"] as? String, "current.date mismatch in \(name)")
+                XCTAssertEqual(report.current.apparentTemperature, expectedCurrent["apparent_temperature"] as? Double, "current.apparent_temperature mismatch in \(name)")
+                XCTAssertEqual(report.current.windSpeed, expectedCurrent["wind_speed"] as? Double, "current.wind_speed mismatch in \(name)")
+                XCTAssertEqual(report.current.windDirection, expectedCurrent["wind_direction"] as? Int, "current.wind_direction mismatch in \(name)")
+
+                if let expectedSplit = root["expected_split"] as? [String: Any] {
+                    let split = splitDays(report)
+                    XCTAssertEqual(split.today?.date, expectedSplit["today"] as? String, "split.today mismatch in \(name)")
+                    XCTAssertEqual(split.upcoming.map(\.date), expectedSplit["upcoming"] as? [String] ?? ["<missing>"], "split.upcoming mismatch in \(name)")
+                }
 
                 let expectedDaily = (expected["daily"] as? [Any]) ?? []
                 XCTAssertEqual(report.daily.count, expectedDaily.count, "daily length mismatch in \(name)")
@@ -223,6 +233,32 @@ final class VectorTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // ---- Wind (docs/sdd.md §7.4.1) ----
+
+    func testWindBeaufortVectors() throws {
+        let rows = try loadWindRows("beaufort.json")
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            let speed = try XCTUnwrap((row["speed_kmh"] as? NSNumber)?.doubleValue)
+            XCTAssertEqual(windBeaufort(speed), row["expected"] as? Int, "beaufort mismatch for \(speed) km/h")
+        }
+    }
+
+    func testWindCompassVectors() throws {
+        let rows = try loadWindRows("compass.json")
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            let deg = try XCTUnwrap(row["direction_deg"] as? Int)
+            XCTAssertEqual(windCompass(deg), row["expected"] as? String, "compass mismatch for \(deg)°")
+        }
+    }
+
+    private func loadWindRows(_ file: String) throws -> [[String: Any]] {
+        let url = try XCTUnwrap(try vectorFiles("wind").first { $0.lastPathComponent == file }, "missing wind/\(file)")
+        let data = try Data(contentsOf: url)
+        return try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [[String: Any]])
     }
 
     // ---- Pomodoro (docs/sdd.md §11, ADR-012) ----
