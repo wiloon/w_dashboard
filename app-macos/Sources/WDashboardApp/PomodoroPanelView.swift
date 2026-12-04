@@ -14,7 +14,9 @@ struct PomodoroPanelView: View {
         HStack(alignment: .center, spacing: 20) {
             ring
 
-            VStack(alignment: .center, spacing: 8) {
+            // The primary button is centred on the ring; `Stop` floats below it
+            // and takes no part in that alignment (docs/sdd.md §9 item 1).
+            Group {
                 // One toggle button that walks the cycle Focus → Break → Focus…
                 // (ADR-012 「Next」). Its label always names the *next* click, and
                 // in a `*Ended` phase that same click also acknowledges the alert.
@@ -25,7 +27,8 @@ struct PomodoroPanelView: View {
                 }
                 .buttonStyle(PrimaryCapsuleButtonStyle(color: primaryColor))
                 .help(primaryLabel)
-
+            }
+            .overlay(alignment: .bottom) {
                 Button { appState.pomodoroEvent(.stop) } label: {
                     Label("Stop", systemImage: "stop.fill")
                         .font(.callout)
@@ -37,12 +40,15 @@ struct PomodoroPanelView: View {
                 .disabled(view.phase == .idle)
                 .opacity(view.phase == .idle ? 0 : 1)
                 .accessibilityHidden(view.phase == .idle)
+                .offset(y: 32)
             }
         }
-        .padding(10)
+        // The alert border sits just outside the content, so the ring's left
+        // edge lines up with the other cards' 16pt inset (§9 Dashboard).
         .overlay(
             RoundedRectangle(cornerRadius: 12)
                 .strokeBorder(view.alerting ? accent : Color.clear, lineWidth: 2)
+                .padding(-8)
         )
     }
 
@@ -62,7 +68,7 @@ struct PomodoroPanelView: View {
                     .tracking(1.2)
                     .foregroundStyle(view.phase == .idle ? Color.secondary : accent)
                 Text(timeLabel)
-                    .font(.system(size: 26, weight: .medium, design: .monospaced))
+                    .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(view.alerting ? accent : (view.phase == .idle ? Color.secondary : Color.primary))
                     .monospacedDigit()
             }

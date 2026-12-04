@@ -12,6 +12,9 @@ refresh_interval_secs = 900
 command_timeout_secs = 20
 # Whether to run `git fetch` / chezmoi fetch on refresh (requires network).
 fetch_remote = true
+# Time zone for every time the app shows (IANA id), independent of the system
+# time zone. Only the secondary clocks use their own tz. Default: Asia/Shanghai.
+display_timezone = "Asia/Shanghai"
 
 # Repos to watch (explicit absolute paths).
 [[repos]]
@@ -27,7 +30,8 @@ enabled = true
 # Optional: explicit chezmoi source dir; defaults to `chezmoi source-path`.
 # source_path = "~/.local/share/chezmoi"
 
-# The first clock is the primary one: larger, with the full date.
+# The clock whose tz equals general.display_timezone is the primary one:
+# larger, with the full date. The others are listed beside it.
 [[clocks]]
 label = "Beijing"
 tz = "Asia/Shanghai"

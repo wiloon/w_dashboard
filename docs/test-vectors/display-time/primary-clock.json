@@ -1,0 +1,144 @@
+[
+  {
+    "name": "matches first entry",
+    "clocks": [
+      {
+        "label": "Beijing",
+        "tz": "Asia/Shanghai",
+        "lunar": true
+      },
+      {
+        "label": "New York",
+        "tz": "America/New_York"
+      },
+      {
+        "label": "Los Angeles",
+        "tz": "America/Los_Angeles"
+      }
+    ],
+    "display_timezone": "Asia/Shanghai",
+    "expected": {
+      "primary": {
+        "label": "Beijing",
+        "tz": "Asia/Shanghai",
+        "lunar": true
+      },
+      "secondaries": [
+        "New York",
+        "Los Angeles"
+      ]
+    }
+  },
+  {
+    "name": "matches a later entry",
+    "clocks": [
+      {
+        "label": "New York",
+        "tz": "America/New_York"
+      },
+      {
+        "label": "Beijing",
+        "tz": "Asia/Shanghai",
+        "lunar": true
+      },
+      {
+        "label": "Los Angeles",
+        "tz": "America/Los_Angeles"
+      }
+    ],
+    "display_timezone": "Asia/Shanghai",
+    "expected": {
+      "primary": {
+        "label": "Beijing",
+        "tz": "Asia/Shanghai",
+        "lunar": true
+      },
+      "secondaries": [
+        "New York",
+        "Los Angeles"
+      ]
+    }
+  },
+  {
+    "name": "several matches, first wins, the rest stay secondaries",
+    "clocks": [
+      {
+        "label": "New York",
+        "tz": "America/New_York"
+      },
+      {
+        "label": "Beijing",
+        "tz": "Asia/Shanghai",
+        "lunar": true
+      },
+      {
+        "label": "Shanghai office",
+        "tz": "Asia/Shanghai"
+      }
+    ],
+    "display_timezone": "Asia/Shanghai",
+    "expected": {
+      "primary": {
+        "label": "Beijing",
+        "tz": "Asia/Shanghai",
+        "lunar": true
+      },
+      "secondaries": [
+        "New York",
+        "Shanghai office"
+      ]
+    }
+  },
+  {
+    "name": "no match synthesizes from tz id",
+    "clocks": [
+      {
+        "label": "Beijing",
+        "tz": "Asia/Shanghai",
+        "lunar": true
+      },
+      {
+        "label": "New York",
+        "tz": "America/New_York"
+      }
+    ],
+    "display_timezone": "Asia/Ho_Chi_Minh",
+    "expected": {
+      "primary": {
+        "label": "Ho Chi Minh",
+        "tz": "Asia/Ho_Chi_Minh",
+        "lunar": false
+      },
+      "secondaries": [
+        "Beijing",
+        "New York"
+      ]
+    }
+  },
+  {
+    "name": "empty clock list",
+    "clocks": [],
+    "display_timezone": "America/Los_Angeles",
+    "expected": {
+      "primary": {
+        "label": "Los Angeles",
+        "tz": "America/Los_Angeles",
+        "lunar": false
+      },
+      "secondaries": []
+    }
+  },
+  {
+    "name": "single-segment tz id",
+    "clocks": [],
+    "display_timezone": "UTC",
+    "expected": {
+      "primary": {
+        "label": "UTC",
+        "tz": "UTC",
+        "lunar": false
+      },
+      "secondaries": []
+    }
+  }
+]

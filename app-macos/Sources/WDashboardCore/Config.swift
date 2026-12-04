@@ -171,6 +171,9 @@ public struct Config: Equatable, Sendable {
     public var weather: WeatherConfig?
     public var pomodoro: PomodoroConfig
     public var network: NetworkConfig
+    /// IANA tz for every time the app shows, except secondary clocks
+    /// (docs/sdd.md §9.4, ADR-017). Independent of the system time zone.
+    public var displayTimezone: String
 
     public init(
         refreshIntervalSecs: Int,
@@ -180,7 +183,8 @@ public struct Config: Equatable, Sendable {
         clocks: [ClockConfig],
         weather: WeatherConfig?,
         pomodoro: PomodoroConfig = PomodoroConfig(),
-        network: NetworkConfig = NetworkConfig()
+        network: NetworkConfig = NetworkConfig(),
+        displayTimezone: String = defaultDisplayTimezone
     ) {
         self.refreshIntervalSecs = refreshIntervalSecs
         self.commandTimeoutSecs = commandTimeoutSecs
@@ -190,6 +194,7 @@ public struct Config: Equatable, Sendable {
         self.weather = weather
         self.pomodoro = pomodoro
         self.network = network
+        self.displayTimezone = displayTimezone
     }
 
     public static func defaultConfig() -> Config {
@@ -202,6 +207,22 @@ public struct Config: Equatable, Sendable {
             weather: nil
         )
     }
+}
+
+public let defaultDisplayTimezone = "Asia/Shanghai"
+
+/// Pick the primary clock — the display time zone's — and keep the rest, in
+/// config order, as secondaries (docs/sdd.md §9.4 step 1). Pure function,
+/// covered by docs/test-vectors/display-time/primary-clock.json.
+public func selectPrimaryClock(_ clocks: [ClockConfig], displayTimezone: String) -> (primary: ClockConfig, secondaries: [ClockConfig]) {
+    if let index = clocks.firstIndex(where: { $0.tz == displayTimezone }) {
+        var rest = clocks
+        let primary = rest.remove(at: index)
+        return (primary, rest)
+    }
+    let lastSegment = displayTimezone.split(separator: "/").last.map(String.init) ?? displayTimezone
+    let label = lastSegment.replacingOccurrences(of: "_", with: " ")
+    return (ClockConfig(label: label, tz: displayTimezone, lunar: false), clocks)
 }
 
 public func defaultClocks() -> [ClockConfig] {
@@ -324,6 +345,10 @@ public func loadConfig(path: String? = nil) throws -> Config {
     let refreshIntervalSecs = doc.general["refresh_interval_secs"]?.intValue ?? 900
     let commandTimeoutSecs = doc.general["command_timeout_secs"]?.intValue ?? 20
     let fetchRemote = doc.general["fetch_remote"]?.boolValue ?? true
+    let displayTimezone = doc.general["display_timezone"]?.stringValue ?? defaultDisplayTimezone
+    guard TimeZone(identifier: displayTimezone) != nil else {
+        throw ConfigError.parse("general.display_timezone: invalid IANA tz id \"\(displayTimezone)\"")
+    }
 
     let repos: [RepoConfig] = doc.repos.map { raw in
         RepoConfig(path: expandPath(raw["path"]?.stringValue ?? ""), name: raw["name"]?.stringValue)
@@ -380,7 +405,8 @@ public func loadConfig(path: String? = nil) throws -> Config {
         clocks: clocks,
         weather: weather,
         pomodoro: pomodoro,
-        network: network
+        network: network,
+        displayTimezone: displayTimezone
     )
 }
 

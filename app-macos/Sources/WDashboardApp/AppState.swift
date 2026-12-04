@@ -123,7 +123,7 @@ final class AppState: ObservableObject {
             config = Config.defaultConfig()
         }
         weatherConfigured = config.weather != nil
-        clocks = Self.computeClocks(config.clocks, now: Date())
+        clocks = Self.computeClocks(config, now: Date())
         pomodoroState = PomodoroState.idle(
             focusSecs: Int64(config.pomodoro.focusMinutes) * 60,
             breakSecs: Int64(config.pomodoro.breakMinutes) * 60)
@@ -288,7 +288,7 @@ final class AppState: ObservableObject {
         refreshing = !repos.isEmpty
 
         if repos.isEmpty {
-            lastUpdated = Self.lastUpdatedFormatter.string(from: Date())
+            lastUpdated = formatDisplayTime(Date(), "HH:mm:ss")
         }
 
         for (index, repo) in repos.enumerated() {
@@ -359,7 +359,7 @@ final class AppState: ObservableObject {
         guard token == refreshToken, repoStatuses.indices.contains(index) else { return }
         repoStatuses[index] = status
         pendingRepoIndices.remove(index)
-        lastUpdated = Self.lastUpdatedFormatter.string(from: Date())
+        lastUpdated = formatDisplayTime(Date(), "HH:mm:ss")
         if pendingRepoIndices.isEmpty {
             refreshing = false
         }
@@ -418,7 +418,7 @@ final class AppState: ObservableObject {
             repoStatuses[index] = status
             pendingRepoIndices.remove(index)
         }
-        lastUpdated = Self.lastUpdatedFormatter.string(from: Date())
+        lastUpdated = formatDisplayTime(Date(), "HH:mm:ss")
     }
 
     /// Per-row manual refresh (docs/sdd.md §8, §8.1 "定向单行采集"): re-collect
@@ -448,7 +448,7 @@ final class AppState: ObservableObject {
             repoStatuses[index] = status
             pendingRepoIndices.remove(index)
         }
-        lastUpdated = Self.lastUpdatedFormatter.string(from: Date())
+        lastUpdated = formatDisplayTime(Date(), "HH:mm:ss")
     }
 
     // ---------------- Repo management ----------------
@@ -504,7 +504,7 @@ final class AppState: ObservableObject {
         if let reloaded = try? loadConfig(path: configPath) {
             config = reloaded
             weatherConfigured = reloaded.weather != nil
-            clocks = Self.computeClocks(reloaded.clocks, now: Date())
+            clocks = Self.computeClocks(reloaded, now: Date())
         }
         refresh()
     }
@@ -517,7 +517,7 @@ final class AppState: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 guard let self else { return }
-                self.clocks = Self.computeClocks(self.config.clocks, now: Date())
+                self.clocks = Self.computeClocks(self.config, now: Date())
             }
         }
     }
@@ -534,9 +534,12 @@ final class AppState: ObservableObject {
         }
     }
 
-    private static func computeClocks(_ configs: [ClockConfig], now: Date) -> [ClockRow] {
+    /// The primary clock (the display time zone's, docs/sdd.md §9.4) first,
+    /// then the secondaries in config order.
+    private static func computeClocks(_ config: Config, now: Date) -> [ClockRow] {
+        let selection = selectPrimaryClock(config.clocks, displayTimezone: config.displayTimezone)
         var primaryDay: Int?
-        return configs.enumerated().map { index, clock in
+        return ([selection.primary] + selection.secondaries).enumerated().map { index, clock in
             let tz = TimeZone(identifier: clock.tz) ?? TimeZone(identifier: "UTC")!
             let day = localDayNumber(now, tz)
             if primaryDay == nil { primaryDay = day }
@@ -576,9 +579,19 @@ final class AppState: ObservableObject {
         return Int((midnight.timeIntervalSince1970 / 86_400).rounded(.down))
     }
 
-    private static let lastUpdatedFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f
-    }()
+    /// The display time zone (docs/sdd.md §9.4, ADR-017): every time the app
+    /// shows uses it, never the system time zone — except secondary clocks.
+    var displayTimeZone: TimeZone {
+        TimeZone(identifier: config.displayTimezone) ?? TimeZone(identifier: defaultDisplayTimezone)!
+    }
+
+    /// Label of the primary clock, e.g. `Beijing`, for hover texts.
+    var displayTimeZoneLabel: String {
+        clocks.first?.label ?? config.displayTimezone
+    }
+
+    /// Format an instant in the display time zone.
+    func formatDisplayTime(_ date: Date, _ format: String) -> String {
+        Self.formatter(format, displayTimeZone).string(from: date)
+    }
 }

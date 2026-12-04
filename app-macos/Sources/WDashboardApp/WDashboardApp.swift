@@ -22,6 +22,8 @@ struct WDashboardApp: App {
                             openWindow(id: "main")
                         }
                     }
+                    // Menu-bar time follows the display time zone (SDD §9.4).
+                    appDelegate.statusItemController.setDisplayTimeZone(appState.displayTimeZone)
                     // Drive the menu-bar icon from pomodoro phase changes (SDD §11.4).
                     appState.onPomodoroPhaseChange = { phase in
                         appDelegate.statusItemController.setPomodoroPhase(phase)
@@ -38,8 +40,11 @@ struct WDashboardApp: App {
                         appDelegate.statusItemController.setPomodoroOvertime(minutes: minutes)
                     }
                 }
+                .onChange(of: appState.config.displayTimezone) { _ in
+                    appDelegate.statusItemController.setDisplayTimeZone(appState.displayTimeZone)
+                }
         }
         // Fits Now + Weather without the empty band below (docs/sdd.md §9).
-        .defaultSize(width: 920, height: 600)
+        .defaultSize(width: 920, height: 520)
     }
 }

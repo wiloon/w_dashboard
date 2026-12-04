@@ -21,8 +21,15 @@ _Avoid_: 数据层, backend, service
 _Avoid_: 状态栏, status bar, header
 
 **常驻图标**：
-应用在系统托盘 / 菜单栏上的那个图标（macOS 菜单栏项、Linux StatusNotifierItem、Windows 通知区域图标）。点击唤起主窗口，并随番茄钟阶段变色 / 闪烁；macOS 直接显示北京时间，Windows 把北京时间放在 tooltip（SDD §9.1）。主窗口关闭后应用仍靠它常驻。
+应用在系统托盘 / 菜单栏上的那个图标（macOS 菜单栏项、Linux StatusNotifierItem、Windows 通知区域图标）。点击唤起主窗口，并随番茄钟阶段变色 / 闪烁；macOS 直接显示显示时区（缺省北京）的时间，Windows 把它放在 tooltip（SDD §9.1）。主窗口关闭后应用仍靠它常驻。
 _Avoid_: 托盘程序, widget（"widget"指 KDE plasmoid 面板小组件）
+
+**显示时区**（`general.display_timezone`）：
+应用内展示时间的唯一口径，缺省 `Asia/Shanghai`，与系统时区无关。决定主时钟、菜单栏时间与所有其他时刻；只有时钟模块的副时钟不受它管（ADR-017、SDD §9.4）。
+_Avoid_: 本地时间, 系统时间, local time
+
+**主时钟 / 副时钟**：
+时钟模块里大字号的那个是主时钟，即显示时区的时钟（带完整日期与可选农历）；其余 `[[clocks]]` 条目是副时钟，竖排在右侧（SDD §9）。
 
 **Snapshot**（`DashboardSnapshot`）：
 一次刷新采到的本机全部数据（各仓库状态 + chezmoi + 天气 + 时钟配置）。是可序列化结构。

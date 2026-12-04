@@ -26,6 +26,7 @@
 | M10 | 网络健康：延迟 / 丢包 / 抖动 / Captive / Wi-Fi 信息 + 手动测速（macOS 先落地，Linux 待跟进） | M3 |
 | M11 | app-windows（C# + .NET 10 + WinUI）：对齐 macOS 当前功能的完整实现 | M1, M5–M10 的规格 |
 | M12 | 番茄钟提醒加强：再提醒 + 休息结束响铃 + macOS 胶囊式菜单栏提醒 / Dock 角标（macOS 先落地，Linux / Windows 待跟进） | M8 |
+| M15 | 显示时区 `general.display_timezone`（ADR-017）+ 第三轮 UI 打磨：相对更新时间、正文字体时间、按钮对齐、统一内边距、区间条限宽、风的 hover 说明（macOS 先落地，Linux / Windows 待跟进） | M14 |
 | M14 | Dashboard 改版（含第二轮打磨：绝对温度色标、降水雨 / 雪图标、副时钟竖排）：Repos 移入标签页（带需关注计数）、番茄钟环内状态 + 大号主按钮、主时钟完整日期 + 农历、天气"今天 / 未来"分区与逐日行（macOS 先落地，Linux / Windows 待跟进） | M13 |
 | M13 | Dashboard 打磨：天气重试、今日概况（最高/最低、体感、风）与未来 N 天、出错降级文案、主时钟放大、番茄钟主按钮放大（macOS 先落地，Linux / Windows 待跟进） | M3, M9 |
 
@@ -389,6 +390,15 @@
 - 天气卡去掉 `Weather` 标题、左区标题 `TODAY · <地点>`；常驻 `Updated HH:mm`。
 - 降水图标按 `precip_kind`（雨滴 / 雪花），`< 20%` 用灰色；新增 `docs/test-vectors/precip-kind/`。
 - Linux / Windows：**待跟进**。
+
+## M15 — 显示时区 + 第三轮 UI 打磨
+
+> 依据 ADR-017、SDD §4、§9（第 1、4 项、§9.1）、§9.4、§10.2 第 6d 项；AGENTS.md 约束 9。
+
+- **T15.1** 规格先行：上述文档；`docs/test-vectors/display-time/`；`config.example.toml` 的 `display_timezone`；GLOSSARY「显示时区」「主时钟 / 副时钟」。
+- **T15.2** app-macos（✅ 本次交付）：`Config.displayTimezone`（缺省 `Asia/Shanghai`，非法报错）；`selectPrimaryClock` / `relativeAge` + 向量测试；主时钟、菜单栏、仓库 `Last updated` / `last fetch`、网络页时间、天气 `Updated` hover 全部按显示时区；第三轮 UI 打磨。
+- **T15.3** app-linux / app-windows：**待跟进**。
+- **验收**（macOS）：系统时区设为洛杉矶时，除副时钟外界面上所有时间仍为北京时间；`swift test` 跑通 `display-time/`。
 
 ## 验收基线（贯穿所有里程碑）
 

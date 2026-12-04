@@ -317,13 +317,8 @@ struct NetworkView: View {
         String(format: "%.0f%%", value)
     }
 
+    /// Probe / test times in the display time zone (docs/sdd.md §9.4).
     private func timeString(_ unix: Int64) -> String {
-        Self.timeFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(unix)))
+        appState.formatDisplayTime(Date(timeIntervalSince1970: TimeInterval(unix)), "HH:mm:ss")
     }
-
-    private static let timeFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        return f
-    }()
 }

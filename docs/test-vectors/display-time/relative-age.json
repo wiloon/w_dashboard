@@ -1,0 +1,12 @@
+[
+  {"now": 1764838800, "then": 1764838800, "expected": "just now"},
+  {"now": 1764838800, "then": 1764838741, "expected": "just now"},
+  {"now": 1764838800, "then": 1764838740, "expected": "1 min ago"},
+  {"now": 1764838800, "then": 1764838260, "expected": "9 min ago"},
+  {"now": 1764838800, "then": 1764835201, "expected": "59 min ago"},
+  {"now": 1764838800, "then": 1764835200, "expected": "1 h ago"},
+  {"now": 1764838800, "then": 1764752401, "expected": "23 h ago"},
+  {"now": 1764838800, "then": 1764752400, "expected": "1 d ago"},
+  {"now": 1764838800, "then": 1764579600, "expected": "3 d ago"},
+  {"now": 1764838800, "then": 1764838920, "expected": "just now"}
+]

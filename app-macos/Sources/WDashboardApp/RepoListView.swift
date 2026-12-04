@@ -149,7 +149,7 @@ private struct RepoRowView: View {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
                 if let lastFetch = repo.lastFetchAt {
-                    Text("last fetch: \(Date(timeIntervalSince1970: TimeInterval(lastFetch)).formatted(date: .omitted, time: .standard))")
+                    Text("last fetch: \(appState.formatDisplayTime(Date(timeIntervalSince1970: TimeInterval(lastFetch)), "HH:mm:ss"))")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

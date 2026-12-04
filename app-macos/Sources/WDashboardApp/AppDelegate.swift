@@ -41,13 +41,21 @@ final class StatusItemController: NSObject {
     private static let alertOffSecs: TimeInterval = 0.4
     private static let nudgeBeatSecs: TimeInterval = 0.65
 
-    private static let beijingClockFormatter: DateFormatter = {
+    /// Menu-bar time in the display time zone (docs/sdd.md §9.1 / §9.4,
+    /// ADR-017), not the system one. Set from `general.display_timezone`.
+    private let clockFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "Asia/Shanghai")
         f.dateFormat = "HH:mm"
         return f
     }()
+
+    func setDisplayTimeZone(_ timeZone: TimeZone) {
+        guard clockFormatter.timeZone != timeZone else { return }
+        clockFormatter.timeZone = timeZone
+        render()
+    }
 
     private var alerting: Bool { phase == .focusEnded || phase == .breakEnded }
 
@@ -63,7 +71,7 @@ final class StatusItemController: NSObject {
 
         clockTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self else { return }
-            if Self.beijingClockFormatter.string(from: Date()) != self.clockLabel {
+            if clockFormatter.string(from: Date()) != self.clockLabel {
                 self.render()
             }
         }
@@ -149,7 +157,7 @@ final class StatusItemController: NSObject {
 
     private func render() {
         guard let button = statusItem?.button else { return }
-        clockLabel = Self.beijingClockFormatter.string(from: Date())
+        clockLabel = clockFormatter.string(from: Date())
         button.title = ""
         button.attributedTitle = NSAttributedString(string: "")
         let image = Self.statusImage(phase: phase, time: clockLabel, flashOn: flashOn, nudging: nudging)

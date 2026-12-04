@@ -31,4 +31,18 @@ final class ConfigClocksTests: XCTestCase {
             """)
         XCTAssertEqual(cfg.clocks.map(\.lunar), [true, false])
     }
+
+    func testDisplayTimezoneDefaultsToShanghai() throws {
+        let cfg = try load("[general]\nrefresh_interval_secs = 60\n")
+        XCTAssertEqual(cfg.displayTimezone, "Asia/Shanghai")
+    }
+
+    func testDisplayTimezoneParsed() throws {
+        let cfg = try load("[general]\ndisplay_timezone = \"America/Los_Angeles\"\n")
+        XCTAssertEqual(cfg.displayTimezone, "America/Los_Angeles")
+    }
+
+    func testInvalidDisplayTimezoneIsError() {
+        XCTAssertThrowsError(try load("[general]\ndisplay_timezone = \"Mars/Olympus\"\n"))
+    }
 }

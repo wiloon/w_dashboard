@@ -15,7 +15,7 @@ struct NowPanelView: View {
             ClocksView()
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .padding(16)
         .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
     }
 }

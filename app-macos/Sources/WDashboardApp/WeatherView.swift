@@ -21,7 +21,10 @@ struct WeatherView: View {
                 let forecastDays = appState.config.weather?.forecastDays ?? split.upcoming.count
                 let days = Array(split.upcoming.prefix(forecastDays))
                 HStack(alignment: .top, spacing: 28) {
-                    TodayPanel(report: report, today: split.today, error: appState.weatherError)
+                    TodayPanel(
+                        report: report, today: split.today, error: appState.weatherError,
+                        updatedAge: relativeAge(now: Int64(Date().timeIntervalSince1970), then: report.fetchedAt),
+                        updatedAt: "\(appState.formatDisplayTime(Date(timeIntervalSince1970: TimeInterval(report.fetchedAt)), "HH:mm")) (\(appState.displayTimeZoneLabel))")
                     UpcomingPanel(report: report, days: days)
                 }
             } else if let error = appState.weatherError {
@@ -32,7 +35,7 @@ struct WeatherView: View {
                 Text("Loading…").foregroundStyle(.secondary).font(.subheadline)
             }
         }
-        .padding(12)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10).fill(.regularMaterial))
     }
@@ -56,6 +59,10 @@ private struct TodayPanel: View {
     let report: WeatherReport
     let today: WeatherDay?
     let error: String?
+    /// `9 min ago` (§9.4 `relative_age`).
+    let updatedAge: String
+    /// `16:41 (Beijing)` — the absolute time in the display time zone, for hover.
+    let updatedAt: String
 
     var body: some View {
         let now = report.current
@@ -87,6 +94,7 @@ private struct TodayPanel: View {
                 if let wind = windText(now) {
                     DetailRow(symbol: "wind", text: wind)
                         .foregroundStyle(.secondary)
+                        .help(windHelp(now) ?? wind)
                 }
                 if let precip = today?.precipitationProbabilityMax {
                     let kind = precipKind(
@@ -97,11 +105,12 @@ private struct TodayPanel: View {
                         .foregroundStyle(precipColor(precip))
                 }
             }
-            // Always-on freshness line (§8); turns into "· retrying" on error.
-            Text("Updated \(updatedTime(report.fetchedAt))" + (error == nil ? "" : " · retrying"))
+            // Always-on freshness line (§8, §9.4): relative age, so it never
+            // depends on a time zone; the absolute time is in the hover.
+            Text("Updated \(updatedAge)" + (error == nil ? "" : " · retrying"))
                 .font(.caption)
                 .foregroundStyle(.tertiary)
-                .help(error ?? "")
+                .help("Updated \(updatedAt)" + (error.map { "\n\($0)" } ?? ""))
         }
         .padding(14)
         .frame(minWidth: 220, alignment: .leading)
@@ -173,7 +182,7 @@ private struct UpcomingPanel: View {
                         RangeBar(
                             low: low, high: high, dayMin: day.tempMin, dayMax: day.tempMax,
                             unit: report.temperatureUnit)
-                            .frame(minWidth: 100, maxWidth: .infinity)
+                            .frame(minWidth: 100, maxWidth: 240)
                             .gridColumnAlignment(.leading)
                         Text(degrees(day.tempMax))
                             .font(.callout.weight(.semibold))
@@ -290,6 +299,14 @@ private func windText(_ now: WeatherNow) -> String? {
     return "\(windCompass(direction)) \(tail)"
 }
 
+/// Hover text for the wind row: `Wind from SW (231°) · Beaufort force 2 · 7.6 km/h`.
+private func windHelp(_ now: WeatherNow) -> String? {
+    guard let speed = now.windSpeed else { return nil }
+    let force = "Beaufort force \(windBeaufort(speed)) · \(String(format: "%.1f", speed)) km/h"
+    guard let direction = now.windDirection else { return "Wind · \(force)" }
+    return "Wind from \(windCompass(direction)) (\(direction)°) · \(force)"
+}
+
 /// Dates in the report are calendar dates (`YYYY-MM-DD`), not instants, so
 /// they are handled in a fixed Gregorian/UTC calendar (§9 item 4).
 private let utcCalendar: Calendar = {
@@ -319,14 +336,4 @@ private func nextDate(_ date: String) -> String? {
     isoDateFormatter.date(from: date)
         .flatMap { utcCalendar.date(byAdding: .day, value: 1, to: $0) }
         .map(isoDateFormatter.string(from:))
-}
-
-private let updatedFormatter: DateFormatter = {
-    let f = DateFormatter()
-    f.dateFormat = "HH:mm"
-    return f
-}()
-
-private func updatedTime(_ unix: Int64) -> String {
-    updatedFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(unix)))
 }

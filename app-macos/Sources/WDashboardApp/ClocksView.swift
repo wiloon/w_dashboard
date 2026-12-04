@@ -15,7 +15,7 @@ struct ClocksView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Text(primary.time)
-                        .font(.system(size: 40, weight: .semibold, design: .monospaced))
+                        .font(.system(size: 44, weight: .semibold))
                         .monospacedDigit()
                     Text(primary.date)
                         .font(.callout)
@@ -44,7 +44,7 @@ struct ClocksView: View {
                                 }
                             }
                             Text(clock.time)
-                                .font(.system(.title2, design: .monospaced))
+                                .font(.system(.title2, weight: .medium))
                                 .monospacedDigit()
                         }
                         .help(clock.date)

@@ -235,6 +235,42 @@ final class VectorTests: XCTestCase {
         }
     }
 
+    // ---- Display time (docs/sdd.md §9.4) ----
+
+    private func loadDisplayTimeRows(_ file: String) throws -> [[String: Any]] {
+        let url = try XCTUnwrap(try vectorFiles("display-time").first { $0.lastPathComponent == file }, "missing display-time/\(file)")
+        return try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [[String: Any]])
+    }
+
+    func testPrimaryClockVectors() throws {
+        let rows = try loadDisplayTimeRows("primary-clock.json")
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            let name = row["name"] as? String ?? "?"
+            let clocks = try XCTUnwrap(row["clocks"] as? [[String: Any]]).map {
+                ClockConfig(label: $0["label"] as? String ?? "", tz: $0["tz"] as? String ?? "", lunar: $0["lunar"] as? Bool ?? false)
+            }
+            let tz = try XCTUnwrap(row["display_timezone"] as? String)
+            let expected = try XCTUnwrap(row["expected"] as? [String: Any])
+            let expectedPrimary = try XCTUnwrap(expected["primary"] as? [String: Any])
+            let result = selectPrimaryClock(clocks, displayTimezone: tz)
+            XCTAssertEqual(result.primary.label, expectedPrimary["label"] as? String, "primary.label in \(name)")
+            XCTAssertEqual(result.primary.tz, expectedPrimary["tz"] as? String, "primary.tz in \(name)")
+            XCTAssertEqual(result.primary.lunar, expectedPrimary["lunar"] as? Bool, "primary.lunar in \(name)")
+            XCTAssertEqual(result.secondaries.map(\.label), expected["secondaries"] as? [String], "secondaries in \(name)")
+        }
+    }
+
+    func testRelativeAgeVectors() throws {
+        let rows = try loadDisplayTimeRows("relative-age.json")
+        XCTAssertFalse(rows.isEmpty)
+        for row in rows {
+            let now = Int64(try XCTUnwrap(row["now"] as? Int))
+            let then = Int64(try XCTUnwrap(row["then"] as? Int))
+            XCTAssertEqual(relativeAge(now: now, then: then), row["expected"] as? String, "relative age for \(now - then)s")
+        }
+    }
+
     // ---- Precip kind (docs/sdd.md §7.4.1) ----
 
     func testPrecipKindVectors() throws {
