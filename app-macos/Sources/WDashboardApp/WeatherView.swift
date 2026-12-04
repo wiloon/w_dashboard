@@ -101,15 +101,14 @@ private struct TodayPanel: View {
                         weatherCode: today?.weatherCode ?? now.weatherCode,
                         tempMax: today?.tempMax ?? now.temperature,
                         temperatureUnit: report.temperatureUnit)
-                    DetailRow(symbol: precipSymbol(kind), text: "Precip \(precip)%")
-                        .foregroundStyle(precipColor(precip))
+                    PrecipLabel(kind: kind, percent: precip, prefix: "Precip ")
                 }
             }
             // Always-on freshness line (§8, §9.4): relative age, so it never
             // depends on a time zone; the absolute time is in the hover.
             Text("Updated \(updatedAge)" + (error == nil ? "" : " · retrying"))
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .help("Updated \(updatedAt)" + (error.map { "\n\($0)" } ?? ""))
         }
         .padding(14)
@@ -163,11 +162,7 @@ private struct UpcomingPanel: View {
                                 let kind = precipKind(
                                     weatherCode: day.weatherCode, tempMax: day.tempMax,
                                     temperatureUnit: report.temperatureUnit)
-                                HStack(spacing: 3) {
-                                    Image(systemName: precipSymbol(kind)).font(.caption2)
-                                    Text("\(precip)%")
-                                }
-                                .foregroundStyle(precipColor(precip))
+                                PrecipLabel(kind: kind, percent: precip, prefix: "")
                             } else {
                                 Text("")
                             }
@@ -274,9 +269,28 @@ private func precipSymbol(_ kind: PrecipKind) -> String {
     kind == .snow ? "snowflake" : "drop.fill"
 }
 
-/// Below 20% the chance is noise: grey; from 20% up: the accent blue (§9 item 4).
-private func precipColor(_ percent: Int) -> Color {
-    percent >= 20 ? .blue : .secondary
+/// Precipitation chance (§9 item 4). Below 20% it is noise: all grey. From
+/// 20% up the icon turns blue and the text goes primary + semibold — the text
+/// is never blue, since blue already means "cold" on the range bars.
+private struct PrecipLabel: View {
+    let kind: PrecipKind
+    let percent: Int
+    let prefix: String
+
+    var body: some View {
+        let notable = percent >= 20
+        HStack(spacing: prefix.isEmpty ? 3 : 6) {
+            Image(systemName: precipSymbol(kind))
+                .font(prefix.isEmpty ? .caption2 : .callout)
+                .frame(width: prefix.isEmpty ? nil : 16)
+                .foregroundStyle(notable ? Color.blue : Color.secondary)
+            Text("\(prefix)\(percent)%")
+                .fontWeight(notable ? .semibold : .regular)
+                .foregroundStyle(notable ? Color.primary : Color.secondary)
+                .monospacedDigit()
+        }
+        .font(.callout)
+    }
 }
 
 // ---------------- Formatting helpers ----------------

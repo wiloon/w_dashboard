@@ -26,7 +26,8 @@ struct PomodoroPanelView: View {
                     Label(primaryLabel, systemImage: primaryEvent == .startBreak ? "cup.and.saucer.fill" : "play.fill")
                 }
                 .buttonStyle(PrimaryCapsuleButtonStyle(color: primaryColor))
-                .help(primaryLabel)
+                .keyboardShortcut(.return, modifiers: .command)
+                .help("\(primaryLabel) (⌘↩)")
             }
             .overlay(alignment: .bottom) {
                 Button { appState.pomodoroEvent(.stop) } label: {
@@ -56,9 +57,12 @@ struct PomodoroPanelView: View {
     /// time stacked inside (ADR-013, docs/sdd.md §9 item 1).
     private var ring: some View {
         ZStack {
+            // Strokes are drawn inward so the ring's outer edge sits exactly on
+            // the card's 16pt inset (docs/sdd.md §9 item 1).
             Circle()
-                .stroke(Color.secondary.opacity(0.2), lineWidth: 8)
+                .strokeBorder(Color.secondary.opacity(0.2), lineWidth: 8)
             Circle()
+                .inset(by: 4)
                 .trim(from: 0, to: max(0.0, min(1.0, view.progress)))
                 .stroke(accent, style: StrokeStyle(lineWidth: 8, lineCap: .round))
                 .rotationEffect(.degrees(-90))

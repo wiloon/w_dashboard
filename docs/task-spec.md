@@ -397,6 +397,7 @@
 
 - **T15.1** 规格先行：上述文档；`docs/test-vectors/display-time/`；`config.example.toml` 的 `display_timezone`；GLOSSARY「显示时区」「主时钟 / 副时钟」。
 - **T15.2** app-macos（✅ 本次交付）：`Config.displayTimezone`（缺省 `Asia/Shanghai`，非法报错）；`selectPrimaryClock` / `relativeAge` + 向量测试；主时钟、菜单栏、仓库 `Last updated` / `last fetch`、网络页时间、天气 `Updated` hover 全部按显示时区；第三轮 UI 打磨。
+- **T15.2b** 最终打磨（macOS ✅）：圆环描边向内画对齐 16pt 边距；`Updated` 改次要色；降水 `>= 20%` 文字用正文色加粗、不用蓝色；主按钮快捷键 `⌘↩`。
 - **T15.3** app-linux / app-windows：**待跟进**。
 - **验收**（macOS）：系统时区设为洛杉矶时，除副时钟外界面上所有时间仍为北京时间；`swift test` 跑通 `display-time/`。
 
